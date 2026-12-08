@@ -1,0 +1,20 @@
+{
+  "name": "약쏘옥 · 탈모약 체크",
+  "short_name": "약쏘옥",
+  "description": "탈모약, 오늘 먹었는지 헷갈릴 때 — 한 번 눌러 복용 체크, 남은 약 세기, 복용 달력까지.",
+  "id": "/yak-ssook/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F4F6",
+  "theme_color": "#F2F4F6",
+  "lang": "ko",
+  "dir": "ltr",
+  "categories": ["health", "lifestyle", "utilities"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
