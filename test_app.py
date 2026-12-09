@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.3 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 + 첫 복용 기록)
+"""약쏘옥 v2.4 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 + 첫 복용 기록 + 24시간 합계)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v5
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v6
+  · v2.4 최근 24시간 상단 합계 바: 요약줄 바로 아래·목록 위, 총량 크게, 같은 이름 약은
+    medId가 둘어도 한 묶음(2번 1,000mg)·리셋 시각 정상, 하루 한도 초과 시 빨간 경고
+  · v2.4 0.5mg: 약 추가·복용 기록 시트 빠른 선택 칩, 0.5mg×2=1mg·×3=1.5mg·×4=2mg
+    (소수점 반올림·부동소수점 오차 없이), 같은 이름 중복 추가 안내
   · 탈모약 원터치: 복용 완료(시각·용량) → 남은 약 차감 → 오늘 기록 취소
   · 남은 약: 미설정 → 90알 → 1알 차감 → 7알 이하 배지 → 0알 경고
   · 약 추가: 프리셋(타이레놀 500mg)·직접 입력, 어쩌다/매일 구분, 용량·수량·단위·메모 수정
@@ -140,8 +144,8 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v5", any(str(k).endswith("v5") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v5", "app.js?v=5" in page.content() and "styles.css?v=5" in page.content())
+        check("서비스워커 캐시 v6", any(str(k).endswith("v6") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v6", "app.js?v=6" in page.content() and "styles.css?v=6" in page.content())
 
         # ── 첫 화면 ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -1168,6 +1172,195 @@ def main():
         fpage.clock.run_for(280)
         check("v2.3 콘솔 에러 0건", len(ferrors) == 0, ferrors[:3])
         fctx.close()
+
+        # ── v2.4 상단 합계 바 · 같은 이름 약 합산 · 0.5mg (시계 고정: 2026-12-09 21:21 KST) ──
+        bctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        bpage = bctx.new_page()
+        bpage.set_default_timeout(8000)
+        berrors = []
+        bpage.on("console", lambda m: berrors.append("console: " + m.text) if m.type == "error" else None)
+        bpage.on("pageerror", lambda e: berrors.append("pageerror: " + str(e)))
+        bpage.clock.install(time=datetime.datetime(2026, 12, 9, 21, 21, 0, tzinfo=KST))
+        bpage.goto(base)
+        bpage.clock.run_for(500)
+
+        def seedb(state_obj):
+            bpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+            bpage.reload()
+            bpage.clock.run_for(400)
+
+        def recb(rid, d, at, qty, name="타이레놀 500mg", dose="500mg"):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose,
+                    "qty": qty, "unit": "알", "memo": "", "cut": 0}
+
+        def tylenol_med(mid, maxmg=4000):
+            return {"id": mid, "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg",
+                    "qty": 1, "unit": "알", "memo": "", "createdAt": "2026-12-07",
+                    "maxDayMg": maxmg, "minGapH": 4, "trackDose": True}
+
+        hair_seed = {"id": "hair", "name": "탈모약", "kind": "daily", "dose": "1mg", "qty": 1,
+                     "unit": "알", "memo": "", "createdAt": "2026-12-07"}
+
+        # 타이레놀 500mg을 두 번 등록해 medId가 둘 — 24시간 합계는 한 묶음이어야 한다
+        seedb({
+            "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
+            "meds": {"hair": hair_seed, "tA": tylenol_med("tA"), "tB": tylenol_med("tB")},
+            "logs": {
+                "tA": [recb("a1", "2026-12-09", "07:00", 1)],
+                "tB": [recb("b1", "2026-12-09", "14:45", 1)],
+            },
+        })
+
+        check("v2.4 상단 합계 바 표시", bpage.locator("#winBar").is_visible())
+        check("v2.4 합계 바 제목", "최근 24시간 합계" in text(bpage, "#winBar"), text(bpage, "#winBar").replace("\n", " | "))
+        check("v2.4 같은 이름 두 medId를 2번 1,000mg으로 묶음",
+              "타이레놀 500mg" in text(bpage, "#winBar") and "2번 · 하루 4,000mg 이내" in text(bpage, "#winBar"),
+              text(bpage, "#winBar").replace("\n", " | "))
+        check("v2.4 합계 바 총량 1,000mg", text(bpage, "#winBarTotal") == "1,000mg", text(bpage, "#winBarTotal"))
+        check("v2.4 합계 바에 하루 한도", "하루 4,000mg 이내" in text(bpage, "#winBar"), text(bpage, "#winBar").replace("\n", " | "))
+        check("v2.4 합계 바 약 줄은 하나", bpage.locator("#winBarBody .win-bar-row").count() == 1,
+              bpage.locator("#winBar .win-bar-row").count())
+        check("v2.4 합계 바는 요약줄 바로 아래·목록 첫 줄 위",
+              bpage.evaluate("""() => {
+                const bar = document.getElementById('winBar');
+                const sum = document.getElementById('winSum');
+                const list = document.getElementById('winLogList');
+                return !!(sum.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING)
+                  && !!(bar.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING);
+              }"""))
+        check("v2.4 합계 바가 목록 위쪽에 그려짐",
+              bpage.evaluate("""() => {
+                const b = document.getElementById('winBar').getBoundingClientRect();
+                const s = document.getElementById('winSum').getBoundingClientRect();
+                const l = document.getElementById('winLogList').getBoundingClientRect();
+                return b.top >= s.bottom - 1 && b.top < l.top + 1;
+              }"""))
+        bar_bg = bpage.evaluate("getComputedStyle(document.getElementById('winBar')).backgroundColor")
+        check("v2.4 합계 바 파란 톤 배경", bar_bg.replace(" ", "") == "rgb(232,243,255)", bar_bg)
+        tsize = bpage.evaluate("parseFloat(getComputedStyle(document.getElementById('winBarTotal')).fontSize)")
+        check("v2.4 합계 숫자 크게(20px 이상)", tsize >= 20, tsize)
+        check("v2.4 합계 바는 손가락으로 짚지 않는 표시용",
+              bpage.evaluate("document.getElementById('winBar').tagName") == "DIV")
+        wshot = os.path.join(OUT, "30_v24_win_bar_merged_390.png")
+        bpage.locator("#winBar").scroll_into_view_if_needed()
+        bpage.clock.run_for(180)
+        bpage.screenshot(path=wshot)
+
+        wtxt = text(bpage, "#winTotals")
+        check("v2.4 하단 합계도 한 줄로 합쳐짐", bpage.locator("#winTotals .total-row").count() == 1,
+              bpage.locator("#winTotals .total-row").count())
+        check("v2.4 하단 합계 두 줄로 쪼개지지 않음", wtxt.count("타이레놀 500mg") == 1, wtxt.replace("\n", " | "))
+        check("v2.4 하단 합계 2번 1,000mg", "타이레놀 500mg · 최근 24시간 2번 1,000mg" in wtxt, wtxt.replace("\n", " | "))
+        check("v2.4 가장 먼저 리셋될 시각 9시간 39분 뒤(내일 오전 7:00) 500mg",
+              "9시간 39분 뒤" in wtxt and "내일 오전 7:00" in wtxt and "500mg 리셋" in wtxt, wtxt.replace("\n", " | "))
+        check("v2.4 내 약에서는 약별로 따로 보임", text(bpage, "#medList").count("최근 24시간 1번 500mg") == 2,
+              text(bpage, "#medList").replace("\n", " | "))
+
+        # 두 약의 하루 한도를 모두 900mg으로 낮추면 합산이 넘어 빨갛게
+        seedb({
+            "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
+            "meds": {"hair": hair_seed, "tA": tylenol_med("tA", 900), "tB": tylenol_med("tB", 900)},
+            "logs": {
+                "tA": [recb("a1", "2026-12-09", "07:00", 1)],
+                "tB": [recb("b1", "2026-12-09", "14:45", 1)],
+            },
+        })
+        check("v2.4 합산이 한도를 넘으면 바가 경고", "하루 900mg 넘었어요" in text(bpage, "#winBar"),
+              text(bpage, "#winBar").replace("\n", " | "))
+        check("v2.4 넘으면 합계 바 빨간 톤", bpage.evaluate("document.getElementById('winBar').classList.contains('is-over')"))
+        check("v2.4 넘으면 줄도 빨갛게", bpage.evaluate("!!document.querySelector('#winBar .win-bar-row.over')"))
+        check("v2.4 넘으면 하단 합계도 경고", "넘었어요" in text(bpage, "#winTotals"), text(bpage, "#winTotals").replace("\n", " | "))
+        bpage.screenshot(path=os.path.join(OUT, "31_v24_win_bar_over_390.png"))
+
+        # ── 0.5mg 빠른 선택 칩 + 소수점 합산 ─────────
+        seedb({
+            "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
+            "meds": {"hair": hair_seed, "lv": {"id": "lv", "name": "레보티록신 0.5mg", "kind": "occasional",
+                    "dose": "0.5mg", "qty": 1, "unit": "알", "memo": "", "createdAt": "2026-12-07",
+                    "trackDose": True}},
+            "logs": {},
+        })
+        check("v2.4 기록 없으면 합계 바 숨김", bpage.locator("#winBar").is_hidden())
+
+        bpage.click("#addMedBtn")
+        bpage.clock.run_for(320)
+        dose_chips = bpage.locator("#medDosePresets .chip").all_inner_texts()
+        check("v2.4 약 추가 1회 용량 칩에 0.5mg", "0.5mg" in dose_chips, dose_chips)
+        check("v2.4 용량 칩 5종", dose_chips == ["500mg", "650mg", "200mg", "1mg", "0.5mg"], dose_chips)
+        bpage.click("#medDosePresets [data-dose='0.5mg']")
+        bpage.clock.run_for(180)
+        check("v2.4 0.5mg 칩 → 용량칸 0.5mg", bpage.input_value("#medDose") == "0.5mg", bpage.input_value("#medDose"))
+
+        bpage.fill("#medName", "레보티록신 0.5mg")
+        bpage.clock.run_for(200)
+        check("v2.4 같은 이름 약이 있으면 안내", bpage.locator("#medDupNote").is_visible()
+              and "묶여서 계산돼요" in text(bpage, "#medDupNote"), text(bpage, "#medDupNote"))
+        bpage.fill("#medName", "새약")
+        bpage.clock.run_for(200)
+        check("v2.4 다른 이름이면 안내 숨김", bpage.locator("#medDupNote").is_hidden())
+        bpage.screenshot(path=os.path.join(OUT, "32_v24_med_sheet_half_mg_390.png"))
+        bpage.click("#medClose")
+        bpage.clock.run_for(300)
+
+        bpage.click(".med-rec[data-rec='lv']")
+        bpage.clock.run_for(320)
+        check("v2.4 기록 시트 용량 기본값 0.5mg", bpage.input_value("#logDose") == "0.5mg", bpage.input_value("#logDose"))
+        log_chips = bpage.locator("#logDosePresets .chip").all_inner_texts()
+        check("v2.4 기록 시트 칩에도 0.5mg", "0.5mg" in log_chips, log_chips)
+        bpage.fill("#logDose", "") # 칩으로만 채워지는지 확인
+        bpage.clock.run_for(120)
+        bpage.click("#logDosePresets [data-dose='0.5mg']")
+        bpage.clock.run_for(180)
+        check("v2.4 기록 시트 0.5mg 칩 클릭", bpage.input_value("#logDose") == "0.5mg", bpage.input_value("#logDose"))
+        bpage.click("#logSave")
+        bpage.clock.run_for(420)
+
+        def lv_totals():
+            return text(bpage, "#winTotals").replace("\n", " | ")
+
+        check("v2.4 0.5mg 1회 → 합계 0.5mg", "최근 24시간 1번 0.5mg" in text(bpage, "#winTotals"), lv_totals())
+        check("v2.4 0.5mg 1회 → 바 0.5mg", text(bpage, "#winBarTotal") == "0.5mg", text(bpage, "#winBarTotal"))
+
+        bpage.click(".med-rec[data-rec='lv']")
+        bpage.clock.run_for(320)
+        bpage.click("#logSave")
+        bpage.clock.run_for(420)
+        check("v2.4 0.5mg 2회 → 0mg이 아니라 1mg", "최근 24시간 2번 1mg" in text(bpage, "#winTotals"), lv_totals())
+        check("v2.4 0.5mg 2회 → 바 1mg", text(bpage, "#winBarTotal") == "1mg", text(bpage, "#winBarTotal"))
+
+        bpage.click(".med-rec[data-rec='lv']")
+        bpage.clock.run_for(320)
+        bpage.click("#logSave")
+        bpage.clock.run_for(420)
+        check("v2.4 0.5mg 3회 → 1.5mg", "최근 24시간 3번 1.5mg" in text(bpage, "#winTotals"), lv_totals())
+        check("v2.4 0.5mg 3회 → 바 1.5mg", text(bpage, "#winBarTotal") == "1.5mg", text(bpage, "#winBarTotal"))
+        check("v2.4 부동소수점 오차 없음",
+              "0000000" not in lv_totals() and "0000000" not in text(bpage, "#winBar"), lv_totals())
+        check("v2.4 내 약에도 1.5mg", "최근 24시간 3번 1.5mg" in text(bpage, "#medList"),
+              text(bpage, "#medList").replace("\n", " | "))
+        bpage.locator("#winBar").scroll_into_view_if_needed()
+        bpage.clock.run_for(180)
+        bpage.screenshot(path=os.path.join(OUT, "33_v24_half_mg_total_390.png"))
+
+        # 0.5mg을 4번 더하면 정확히 2mg (0.5 × 4)
+        for _ in range(1):
+            bpage.click(".med-rec[data-rec='lv']")
+            bpage.clock.run_for(300)
+            bpage.click("#logSave")
+            bpage.clock.run_for(400)
+        check("v2.4 0.5mg 4회 → 2mg", "최근 24시간 4번 2mg" in text(bpage, "#winTotals"), lv_totals())
+
+        bpage.reload()
+        bpage.clock.run_for(600)
+        check("v2.4 새로고침 후에도 0.5mg 기록 유지", "최근 24시간 4번 2mg" in text(bpage, "#winTotals"), lv_totals())
+        check("v2.4 콘솔 에러 0건(v2.4)", len(berrors) == 0, berrors[:3])
+        bctx.close()
 
         browser.close()
 

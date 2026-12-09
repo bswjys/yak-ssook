@@ -10,6 +10,9 @@
  * - v2.3: 「약 추가」 시트에 「첫 복용도 바로 기록」 토글을 두어, 새 약을 담으면서 먹은 시각까지
  *   한 번에 남긴다(어쩌다 약 프리셋은 기본 켜짐). 저장 시 약과 복용 기록 1건이 함께 저장되고,
  *   매일 먹는 약은 남은 약이 1회 수량만큼 줄어들며 「용량 확인」 약은 최근 24시간 카드에 바로 올라간다.
+ * - v2.4: 「최근 24시간」 카드의 요약줄 바로 아래에 합계 바를 두어 24시간 총량을 먼저 보여 주고,
+ *   이름이 같은 약은 medId가 달라도 한 묶음으로 합산한다. 1회 용량 빠른 칩에 0.5mg을 더하고
+ *   소수점 용량(0.5mg·1.5mg)이 반올림으로 깨지지 않게 계산·표시를 손봤다.
  */
 (() => {
   'use strict';
@@ -66,6 +69,9 @@
     winSum: $('winSum'),
     winLogList: $('winLogList'),
     winTotals: $('winTotals'),
+    winBar: $('winBar'),
+    winBarTotal: $('winBarTotal'),
+    winBarBody: $('winBarBody'),
     medsSub: $('medsSub'),
     medList: $('medList'),
     addMedBtn: $('addMedBtn'),
@@ -105,6 +111,7 @@
     medSave: $('medSave'),
     medPresets: $('medPresets'),
     medName: $('medName'),
+    medDupNote: $('medDupNote'),
     medKind: $('medKind'),
     medDose: $('medDose'),
     medTrack: $('medTrack'),
@@ -304,7 +311,9 @@
     return String(v);
   };
   const fmtQty = (qty, unit) => `${fmtQtyNum(qty == null ? 1 : qty)}${unit || '알'}`;
-  const fmtMg = (n) => `${Math.round(n).toLocaleString('ko-KR')}mg`;
+  /* v2.4 · 0.5mg 같은 소수 용량이 0mg·1mg으로 몽개지지 않게(부동소수점 오차는 둘째 자리에서 반올림) */
+  const roundMg = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const fmtMg = (n) => `${roundMg(n).toLocaleString('ko-KR', { maximumFractionDigits: 2 })}mg`;
 
   function mgOf(rec) {
     const m = /([\d.]+)\s*(mg|밀리그램)/i.exec(String(rec.dose || ''));
@@ -931,6 +940,100 @@
     return Object.keys(state.meds).some((id) => isTracked(id));
   }
 
+  /* ── v2.4 · 같은 이름 약은 medId가 달라도 한 묶음으로 합산 ─────────
+   * '타이레놀 500mg'을 두 번 등록해 medId가 둘이어도 최근 24시간 합계에서는
+   * 하나의 약처럼 세어 2번 1,000mg으로 보여 준다(공백·대소문자만 정리해 비교).
+   */
+  function normName(name) {
+    return String(name == null ? '' : name).trim().replace(/\s+/g, ' ').toLowerCase();
+  }
+
+  function winGroups(recs) {
+    const map = new Map();
+    recs.forEach((r) => {
+      const key = normName(recName(r)) || '이름 없음';
+      let g = map.get(key);
+      if (!g) {
+        g = { key, name: recName(r), recs: [], ids: [] };
+        map.set(key, g);
+      }
+      g.recs.push(r);
+      if (g.ids.indexOf(r.medId) === -1) g.ids.push(r.medId);
+    });
+
+    return [...map.values()].map((g) => {
+      const arr = g.recs.slice().sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0));
+      const mg = roundMg(arr.reduce((s, r) => s + mgOf(r), 0));
+      const max = g.ids.reduce((m, id) => {
+        const med = state.meds[id];
+        return Math.max(m, med && finite(med.maxDayMg) ? med.maxDayMg : 0);
+      }, 0);
+      const firstMs = recMsOf(arr[0]);
+      return {
+        key: g.key,
+        ids: g.ids,
+        name: g.name,
+        count: arr.length,
+        mg,
+        max,
+        first: arr[0],
+        expires: firstMs == null ? null : firstMs + DAY_MS,
+        over: max > 0 && mg > max
+      };
+    }).sort((a, b) => (recMsOf(a.first) || 0) - (recMsOf(b.first) || 0));
+  }
+
+  /* 요약줄 바로 아래 합계 바 — 한눈에 들어오는 24시간 총합 + 약별 한 줄 */
+  function renderWinBar(groups) {
+    if (!groups.length) {
+      el.winBar.hidden = true;
+      el.winBar.classList.remove('is-over');
+      el.winBarTotal.textContent = '';
+      el.winBarTotal.classList.remove('is-count');
+      el.winBarBody.replaceChildren();
+      return;
+    }
+
+    const everyMg = groups.every((g) => g.mg > 0);
+    const totalMg = roundMg(groups.reduce((s, g) => s + g.mg, 0));
+    el.winBarTotal.textContent = everyMg
+      ? fmtMg(totalMg)
+      : (groups.length === 1 ? `${groups[0].count}번` : `${groups.length}종`);
+    el.winBarTotal.classList.toggle('is-count', !everyMg);
+    el.winBar.classList.toggle('is-over', groups.some((g) => g.over));
+
+    const frag = document.createDocumentFragment();
+    groups.forEach((g) => {
+      const row = document.createElement('div');
+      row.className = 'win-bar-row' + (g.over ? ' over' : '');
+
+      const main = document.createElement('p');
+      main.className = 'win-bar-main';
+      const name = document.createElement('span');
+      name.className = 'win-bar-name';
+      name.textContent = g.name;
+      main.appendChild(name);
+      /* 여러 종류일 때만 줄마다 그 약의 합계를 오른쪽에 (한 종류면 위 큰 숫자와 같음) */
+      if (groups.length > 1) {
+        const amt = document.createElement('span');
+        amt.className = 'win-bar-amt';
+        amt.textContent = g.mg > 0 ? fmtMg(g.mg) : `${g.count}번`;
+        main.appendChild(amt);
+      }
+      row.appendChild(main);
+
+      const bits = [`${g.count}번`];
+      if (g.max > 0) bits.push(g.over ? `하루 ${fmtMg(g.max)} 넘었어요` : `하루 ${fmtMg(g.max)} 이내`);
+      const sub = document.createElement('p');
+      sub.className = 'win-bar-sub';
+      sub.textContent = bits.join(' · ');
+      row.appendChild(sub);
+      frag.appendChild(row);
+    });
+    el.winBarBody.replaceChildren(frag);
+    el.winBar.hidden = false;
+  }
+
   function renderWin() {
     const now = Date.now();
     const recs = trackedWinRecs(now);
@@ -952,26 +1055,13 @@
       el.winSum.textContent = `${recs.length}건 · 마지막 ${stampOf(last, now)} (${agoText(last)})`;
     }
     el.winLogList.replaceChildren(frag);
-    renderWinTotals(now);
+    const groups = winGroups(recs);
+    renderWinBar(groups);
+    renderWinTotals(groups, now);
   }
 
-  /* 약별 최근 24시간 합계 + 언제 리셋되는지 */
-  function renderWinTotals(nowMs) {
-    const by = {};
-    trackedWinRecs(nowMs).forEach((r) => { (by[r.medId] = by[r.medId] || []).push(r); });
-
-    const rows = Object.keys(by).map((id) => {
-      const arr = by[id].slice().sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0));
-      const med = state.meds[id];
-      return {
-        id,
-        name: recName(arr[0]),
-        count: arr.length,
-        mg: arr.reduce((s, r) => s + mgOf(r), 0),
-        max: med && med.maxDayMg ? med.maxDayMg : 0,
-        first: arr[0]
-      };
-    }).filter((x) => x.count > 0);
+  /* 약별 최근 24시간 합계 + 언제 리셋되는지 (이름이 같으면 한 줄로 합쳐서) */
+  function renderWinTotals(rows, nowMs) {
 
     if (!rows.length) {
       el.winTotals.hidden = true;
@@ -1468,7 +1558,7 @@
     el.medPresets.replaceChildren(frag);
 
     const dfrag = document.createDocumentFragment();
-    ['500mg', '650mg', '200mg', '1mg'].forEach((d) => {
+    ['500mg', '650mg', '200mg', '1mg', '0.5mg'].forEach((d) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
@@ -1609,6 +1699,21 @@
     setFirstTime(iso(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
   }
 
+  /* v2.4 · 같은 이름 약이 이미 있으면 중복 등록 대신 안내 (합산은 어차피 한 묶음) */
+  function renderDupNote() {
+    const key = normName(el.medName.value);
+    const hitId = key
+      ? Object.keys(state.meds).find((id) => id !== medForm.id && normName(state.meds[id].name) === key)
+      : null;
+    if (!hitId) {
+      el.medDupNote.hidden = true;
+      el.medDupNote.textContent = '';
+      return;
+    }
+    el.medDupNote.hidden = false;
+    el.medDupNote.textContent = `이미 「${state.meds[hitId].name}」이(가) 내 약에 있어요 · 최근 24시간 합계는 같은 이름으로 묶여서 계산돼요`;
+  }
+
   function openMedSheet(medId) {
     const existing = medId ? state.meds[medId] : null;
     const isHair = medId === HAIR;
@@ -1659,6 +1764,7 @@
     }
     el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
     renderPresetChips();
+    renderDupNote();
     el.medFirstDate.max = todayISO();
     openOverlay(el.medWrap, existing ? null : el.medName);
   }
@@ -1670,6 +1776,7 @@
       medForm.minGapH = null;
       setTrack(false);
       if (!medForm.id) setFirst(false);
+      renderDupNote();
       el.medName.focus();
       return;
     }
@@ -1683,6 +1790,7 @@
     medForm.minGapH = preset.minGapH || null;
     setMedKind(preset.kind || 'occasional');
     setTrack(preset.trackDose !== false);
+    renderDupNote();
     /* 지금 먹을 때 자주 찾는 프리셋은 첫 복용 기록까지 바로 열어 둔다 */
     if (!medForm.id) setFirst(true);
   }
@@ -1816,11 +1924,11 @@
   function renderLogPresets(med) {
     const values = [];
     if (med && med.dose) values.push(med.dose);
-    ['500mg', '650mg', '200mg', '1mg'].forEach((v) => {
+    ['500mg', '650mg', '200mg', '1mg', '0.5mg'].forEach((v) => {
       if (values.indexOf(v) === -1) values.push(v);
     });
     const frag = document.createDocumentFragment();
-    values.slice(0, 4).forEach((v) => {
+    values.slice(0, 6).forEach((v) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
@@ -1859,7 +1967,7 @@
     const mine = { dose: str(el.logDose.value, 20), qty: readQtyInput(el.logQty) };
     const others = logWindow(med, when, logTarget.logId);
 
-    const totalMg = others.reduce((s, r) => s + mgOf(r), 0) + mgOf(mine);
+    const totalMg = roundMg(others.reduce((s, r) => s + mgOf(r), 0) + mgOf(mine));
     const count = others.length + 1;
     const lines = [];
     let over = false;
@@ -2097,7 +2205,7 @@
     renderAll();
     renderDaySheet();
     closeOverlay(el.logWrap);
-    const totalMg = windowRecs(med.id, Date.now()).reduce((s, r) => s + mgOf(r), 0);
+    const totalMg = roundMg(windowRecs(med.id, Date.now()).reduce((s, r) => s + mgOf(r), 0));
     const extra = med.trackDose && med.maxDayMg && totalMg > med.maxDayMg
       ? ` · ⚠️ 최근 24시간 총 ${fmtMg(totalMg)}`
       : '';
@@ -2468,6 +2576,7 @@
     if (!chip) return;
     el.medDose.value = chip.dataset.dose;
   });
+  el.medName.addEventListener('input', renderDupNote);
   el.medKind.addEventListener('click', (e) => {
     const b = e.target.closest('.seg-btn');
     if (!b) return;

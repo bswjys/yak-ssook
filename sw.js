@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v5 · v2.3 약 추가할 때 첫 복용 시각까지)
+/* 약쏘옥 · 오프라인 캐시 (v6 · v2.4 최근 24시간 상단 합계·같은 약 합산·0.5mg)
  *  - HTML·코드: 네트워크 우선 → 오프라인일때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v5';
-const VERSION = '5';
+const CACHE = 'yak-ssook-v6';
+const VERSION = '6';
 const ASSETS = [
   './',
   './index.html',

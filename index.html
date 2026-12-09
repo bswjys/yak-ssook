@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=5">
+<link rel="stylesheet" href="./styles.css?v=6">
 </head>
 <body>
 <div class="app" id="app">
@@ -113,6 +113,13 @@
           <p class="today-sum" id="winSum">아직 없어요</p>
         </div>
       </div>
+      <div class="win-bar" id="winBar" hidden>
+        <div class="win-bar-head">
+          <p class="win-bar-label">최근 24시간 합계</p>
+          <p class="win-bar-total" id="winBarTotal"></p>
+        </div>
+        <div class="win-bar-body" id="winBarBody"></div>
+      </div>
       <div class="log-list" id="winLogList"></div>
       <div class="day-total" id="winTotals" hidden></div>
       <p class="today-note" id="winNote">「용량 확인」을 켠 약만 24시간 합산되고, 24시간이 지나면 저절로 빠져요</p>
@@ -200,7 +207,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2.3 · 약 추가할 때 첫 복용 시각까지 한 번에</p>
+    <p class="foot-ver">약쏘옥 v2.4 · 최근 24시간 합계 · 같은 약은 하나로 합산 · 0.5mg</p>
   </footer>
 </div>
 
@@ -251,6 +258,7 @@
 
       <label class="field-label" for="medName">약 이름</label>
       <input id="medName" class="input" type="text" maxlength="30" placeholder="타이레놀 500mg" autocomplete="off" enterkeyhint="done">
+      <p class="dup-note" id="medDupNote" hidden></p>
 
       <p class="field-label" id="medKindLabel">어떻게 먹나요?</p>
       <div class="seg" id="medKind" role="group" aria-labelledby="medKindLabel">
@@ -276,6 +284,7 @@
           <button type="button" class="chip" data-dose="650mg">650mg</button>
           <button type="button" class="chip" data-dose="200mg">200mg</button>
           <button type="button" class="chip" data-dose="1mg">1mg</button>
+          <button type="button" class="chip" data-dose="0.5mg">0.5mg</button>
         </div>
         <p class="track-info" id="medTrackInfo" hidden></p>
       </div>
@@ -493,6 +502,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=5"></script>
+<script src="./app.js?v=6"></script>
 </body>
 </html>
