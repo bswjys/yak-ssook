@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v3 · v2.1 최근 24시간 합산)
+/* 약쏘옥 · 오프라인 캐시 (v4 · v2.2 용량 확인 토글·먹은 시각 고르기)
  *  - HTML·코드: 네트워크 우선 → 오프라인일때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v3';
-const VERSION = '3';
+const CACHE = 'yak-ssook-v4';
+const VERSION = '4';
 const ASSETS = [
   './',
   './index.html',

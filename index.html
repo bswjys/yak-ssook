@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=3">
+<link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body>
 <div class="app" id="app">
@@ -109,13 +109,13 @@
     <section class="card today-card win-card" aria-label="최근 24시간 복용">
       <div class="today-head">
         <div>
-          <p class="card-kicker">최근 24시간 <span class="kicker-tag" id="winTag">자동 리셋</span></p>
+          <p class="card-kicker">최근 24시간 <span class="kicker-tag" id="winTag">용량 확인</span></p>
           <p class="today-sum" id="winSum">아직 없어요</p>
         </div>
       </div>
       <div class="log-list" id="winLogList"></div>
       <div class="day-total" id="winTotals" hidden></div>
-      <p class="today-note" id="winNote">먹은 지 24시간이 지나면 자동으로 빠져요</p>
+      <p class="today-note" id="winNote">「용량 확인」을 켠 약만 24시간 합산되고, 24시간이 지나면 저절로 빠져요</p>
     </section>
 
     <!-- ── 내 약 ───────────────────────── -->
@@ -128,7 +128,7 @@
         <button type="button" class="soft-btn" id="addMedBtn">＋ 약 추가</button>
       </div>
       <div class="med-list" id="medList"></div>
-      <p class="meds-foot">약 이름을 누르면 용량·수량·메모를 고칠 수 있어요</p>
+      <p class="meds-foot">약 이름을 누르면 용량·「용량 확인」을 고칠 수 있어요 · ＋ 기록으로 먹은 시각을 적어요</p>
     </section>
 
     <!-- ── 통계 ───────────────────────── -->
@@ -200,7 +200,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2.1 · 탈모약 + 다른 약 · 최근 24시간 합산</p>
+    <p class="foot-ver">약쏘옥 v2.2 · 용량 확인한 약만 24시간 합산</p>
   </footer>
 </div>
 
@@ -258,13 +258,26 @@
         <button type="button" class="seg-btn" data-kind="occasional">어쩌다 먹는 약</button>
       </div>
 
-      <label class="field-label" for="medDose">1회 용량</label>
-      <input id="medDose" class="input" type="text" maxlength="20" placeholder="500mg" autocomplete="off" enterkeyhint="done">
-      <div class="chip-row tight" id="medDosePresets" role="group" aria-label="용량 빠른 선택">
-        <button type="button" class="chip" data-dose="500mg">500mg</button>
-        <button type="button" class="chip" data-dose="650mg">650mg</button>
-        <button type="button" class="chip" data-dose="200mg">200mg</button>
-        <button type="button" class="chip" data-dose="1mg">1mg</button>
+      <div class="track-bar" id="medTrackBar">
+        <div class="track-copy">
+          <p class="track-title">용량 확인</p>
+          <p class="track-sub">최근 24시간 합산 · 최초 복용 24시간 뒤 리셋</p>
+        </div>
+        <button type="button" class="switch" id="medTrack" role="switch" aria-checked="false" aria-label="용량 확인 (최근 24시간 합산·리셋)">
+          <span class="switch-knob" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <div class="dose-zone" id="medDoseZone">
+        <label class="field-label" for="medDose">1회 용량</label>
+        <input id="medDose" class="input" type="text" maxlength="20" placeholder="500mg" autocomplete="off" enterkeyhint="done">
+        <div class="chip-row tight" id="medDosePresets" role="group" aria-label="용량 빠른 선택">
+          <button type="button" class="chip" data-dose="500mg">500mg</button>
+          <button type="button" class="chip" data-dose="650mg">650mg</button>
+          <button type="button" class="chip" data-dose="200mg">200mg</button>
+          <button type="button" class="chip" data-dose="1mg">1mg</button>
+        </div>
+        <p class="track-info" id="medTrackInfo" hidden></p>
       </div>
 
       <p class="field-label" id="medQtyLabel">1회 수량</p>
@@ -295,6 +308,7 @@
       <input id="medMemo" class="input" type="text" maxlength="40" placeholder="두통 심할 때" autocomplete="off" enterkeyhint="done">
 
       <p class="sheet-foot-note" id="medHint">용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.</p>
+      <p class="sheet-foot-note track-note" id="medLogNote" hidden>먹은 시각을 적으려면 「내 약」에서 이 약의 <b>＋ 기록</b>을 눌러 주세요.</p>
       <button type="button" class="btn ghost danger-text" id="medDelete" hidden>이 약 지우기</button>
     </div>
   </div>
@@ -315,14 +329,24 @@
         <p class="log-head-sub" id="logMedSub">어쩌다 먹는 약 · 하루 4,000mg 넘지 않게</p>
       </div>
 
-      <div class="field-grid">
-        <div>
-          <label class="field-label" for="logDate">날짜</label>
-          <input id="logDate" class="input" type="date" autocomplete="off">
+      <label class="field-label" for="logDate">날짜</label>
+      <input id="logDate" class="input" type="date" autocomplete="off">
+
+      <div class="time-block" id="logTimeBlock">
+        <div class="time-top">
+          <label class="field-label time-label" for="logTime">먹은 시각</label>
+          <span class="time-big" id="logTimeBig" aria-live="polite">오전 7:00</span>
         </div>
-        <div>
-          <label class="field-label" for="logTime">먹은 시각</label>
-          <input id="logTime" class="input" type="time" autocomplete="off">
+        <input id="logTime" class="input time-input" type="time" step="60" autocomplete="off" aria-label="먹은 시각">
+        <div class="chip-row tight time-chips" id="logTimeChips" role="group" aria-label="먹은 시각 빠른 선택">
+          <button type="button" class="chip" data-min="0">지금</button>
+          <button type="button" class="chip" data-min="30">30분 전</button>
+          <button type="button" class="chip" data-min="60">1시간 전</button>
+          <button type="button" class="chip" data-min="120">2시간 전</button>
+        </div>
+        <div class="time-adjust" role="group" aria-label="먹은 시각 조절">
+          <button type="button" class="time-step" id="logTimeMinus10">−10분</button>
+          <button type="button" class="time-step" id="logTimePlus10">＋10분</button>
         </div>
       </div>
 
@@ -432,6 +456,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=3"></script>
+<script src="./app.js?v=4"></script>
 </body>
 </html>

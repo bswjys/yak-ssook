@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.1 · 자동 검증 (탈모약 원터치 + 다른 약 + 최근 24시간 합산)
+"""약쏘옥 v2.2 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 24시간 합산)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v3
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v4
   · 탈모약 원터치: 복용 완료(시각·용량) → 남은 약 차감 → 오늘 기록 취소
   · 남은 약: 미설정 → 90알 → 1알 차감 → 7알 이하 배지 → 0알 경고
   · 약 추가: 프리셋(타이레놀 500mg)·직접 입력, 어쩌다/매일 구분, 용량·수량·단위·메모 수정
+  · 「용량 확인」 토글 바: 프리셋 기본 ON(타이레놀·이부프로펜)·탈모약/감기약 기본 OFF,
+    켜고 끄면 24시간 합산·리셋 카드 포함/제외, 내 약 「용량」 배지, 예전 데이터 자동 추정
+  · 먹은 시각: 큰 표시 + 빠른 칩(지금·30분 전·1시간 전·2시간 전) + ±10분(자정 넘김 포함)
   · 용량 기입·다회 복용: 먹은 시간(오전/오후)·경과 시간 표시, 최근 24시간 횟수/총 mg
   · 안전: 최근 24시간 총량 초과 경고, 복용 간격 경고 + 확인 창
   · 최근 24시간(롤링): 어제 밤 + 오늘 아침 합산, 24시간 지난 기록 자동 제외·리셋 (시계 고정)
   · 기록 수정·삭제 + 토스트 되돌리기
   · 달력: 날짜 탭 → 하루 상세(탈모약 + 다른 약 이름·용량·시각) 확인·추가·삭제
   · 매일 먹는 약 재고 차감, 약 삭제 후에도 지난 기록 유지
-  · v1 데이터 자동 마이그레이션, v1/v2 JSON 백업 복원 호환
+  · v1 데이터 자동 마이그레이션, v1/v2 JSON 백업·복원 호환
   · 새로고침 유지, 시트 배경 스크롤 잠금, 아이폰 화면 고정, 콘솔 에러 0건
 """
 import datetime
@@ -84,6 +87,13 @@ def med_of(page, name):
     return None
 
 
+def minutes_between(later, earlier):
+    """'HH:MM' 두 시각의 차이(분)"""
+    lh, lm = map(int, later.split(":"))
+    eh, em = map(int, earlier.split(":"))
+    return (lh * 60 + lm) - (eh * 60 + em)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     httpd, port = serve()
@@ -128,8 +138,8 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v3", any(str(k).endswith("v3") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v3", "app.js?v=3" in page.content() and "styles.css?v=3" in page.content())
+        check("서비스워커 캐시 v4", any(str(k).endswith("v4") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v4", "app.js?v=4" in page.content() and "styles.css?v=4" in page.content())
 
         # ── 첫 화면 ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -178,6 +188,8 @@ def main():
         check("기록에 용량 저장", st["doses"][today].get("dose") == "1mg" and st["doses"][today].get("qty") == 1, st["doses"][today])
         check("오늘 먹은 약에 탈모약 한 줄", text(page, "#todayLogList").count("탈모약") == 1, text(page, "#todayLogList").replace("\n", " | "))
         check("오늘 요약 경과 시간", "마지막" in text(page, "#todaySum"), text(page, "#todaySum"))
+        check("탈모약은 「용량 확인」 기본 OFF", store(page)["meds"]["hair"].get("trackDose") is False, store(page)["meds"]["hair"])
+        check("탈모약 용량 배지 없음", "용량" not in text(page, "#medList").replace("용량 미입력", ""), text(page, "#medList").replace("\n", " | "))
         shot(page, "02_home_done_390.png")
 
         page.click("#undoToday")
@@ -247,6 +259,11 @@ def main():
         check("프리셋 → 용량 500mg", page.input_value("#medDose") == "500mg", page.input_value("#medDose"))
         check("프리셋 → 1회 1알", page.input_value("#medQty") == "1", page.input_value("#medQty"))
         check("어쩌다 약이면 재고칸 숨김", page.locator("#medStockBox").is_hidden())
+        check("프리셋 타이레놀은 「용량 확인」 ON", page.get_attribute("#medTrack", "aria-checked") == "true", page.get_attribute("#medTrack", "aria-checked"))
+        check("토글 바 켜면 파랗게 강조", "on" in (page.get_attribute("#medTrackBar", "class") or ""), page.get_attribute("#medTrackBar", "class"))
+        check("용량 확인 켜면 1회 용량칸 강조", "is-track" in (page.get_attribute("#medDoseZone", "class") or ""))
+        check("용량 확인 안내에 하루 한도·간격", "4,000mg" in text(page, "#medTrackInfo") and "4시간" in text(page, "#medTrackInfo"), text(page, "#medTrackInfo"))
+        check("토글 바 문구", "용량 확인" in text(page, "#medTrackBar") and "24시간" in text(page, "#medTrackBar"), text(page, "#medTrackBar").replace("\n", " | "))
         shot(page, "05_med_sheet_390.png")
         page.click("#medSave")
         page.wait_for_timeout(400)
@@ -256,7 +273,10 @@ def main():
         check("타이레놀 id 생성", bool(tylenol), tylenol)
         tm = med_of(page, "타이레놀 500mg")
         check("프리셋 안전값 저장(하루 4,000mg·4시간)", tm.get("maxDayMg") == 4000 and tm.get("minGapH") == 4, tm)
+        check("타이레놀 trackDose True 저장", tm.get("trackDose") is True, tm.get("trackDose"))
         check("내 약 목록에 타이레놀", "타이레놀 500mg" in text(page, "#medList") and "어쩌다" in text(page, "#medList"))
+        check("내 약에 「용량」 배지", "용량" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("기록 버튼 이름 ＋ 기록", "＋ 기록" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
         shot(page, "06_home_two_meds_390.png")
 
         # ── 어쩌다 약 1회 기록 ─────────────────────
@@ -269,6 +289,36 @@ def main():
         check("수량 기본값 1", page.input_value("#logQty") == "1", page.input_value("#logQty"))
         check("시각 기본값 지금", len(page.input_value("#logTime")) == 5, page.input_value("#logTime"))
         first_time = page.input_value("#logTime")
+        check("먹은 시각 큰 표시(오전/오후)", ("오전" in text(page, "#logTimeBig") or "오후" in text(page, "#logTimeBig")) and ":" in text(page, "#logTimeBig"), text(page, "#logTimeBig"))
+        check("먹은 시각 빠른 칩 4개", page.locator("#logTimeChips .chip").all_inner_texts() == ["지금", "30분 전", "1시간 전", "2시간 전"], page.locator("#logTimeChips .chip").all_inner_texts())
+        t_h = page.evaluate("document.getElementById('logTime').getBoundingClientRect().height")
+        t_f = page.evaluate("parseFloat(getComputedStyle(document.getElementById('logTime')).fontSize)")
+        check("먹은 시각 입력칸 48px 이상·16px 이상", t_h >= 48 and t_f >= 16, f"{t_h}/{t_f}")
+        t_w = page.evaluate("document.getElementById('logTime').getBoundingClientRect().width")
+        check("먹은 시각 입력칸 가로 꽉 참", t_w >= 280, t_w)
+        check("먹은 시각 조절 버튼", text(page, "#logTimeMinus10") == "−10분" and text(page, "#logTimePlus10") == "＋10분")
+        page.click("#logTimeChips [data-min='30']")
+        page.wait_for_timeout(200)
+        back_time = page.input_value("#logTime")
+        check("「30분 전」 칩 → 30분 전 시각", 28 <= minutes_between(first_time, back_time) <= 32, (first_time, back_time))
+        check("「30분 전」 칩 선택 표시", "on" in (page.get_attribute("#logTimeChips [data-min='30']", "class") or ""))
+        check("칩 누르면 큰 표시도 바뀜", text(page, "#logTimeBig") != "시각 없음" and back_time.split(":")[1] in text(page, "#logTimeBig"))
+        page.click("#logTimePlus10")
+        page.wait_for_timeout(150)
+        check("＋10분", minutes_between(page.input_value("#logTime"), back_time) == 10, page.input_value("#logTime"))
+        page.click("#logTimeMinus10")
+        page.click("#logTimeMinus10")
+        page.wait_for_timeout(150)
+        check("−10분 두 번", minutes_between(page.input_value("#logTime"), back_time) == -10, page.input_value("#logTime"))
+        check("±10분 누르면 칩 선택 해제", "on" not in (page.get_attribute("#logTimeChips [data-min='30']", "class") or ""))
+        page.click("#logTimeChips [data-min='0']")
+        page.wait_for_timeout(200)
+        now_js = page.evaluate("""(() => {
+          const d = new Date(); const p = n => String(n).padStart(2, '0');
+          return `${p(d.getHours())}:${p(d.getMinutes())}`;
+        })()""")
+        check("「지금」 칩 → 지금 시각·오늘 날짜", page.input_value("#logDate") == today and abs(minutes_between(now_js, page.input_value("#logTime"))) <= 2, (page.input_value("#logDate"), page.input_value("#logTime"), now_js))
+        saved_time = page.input_value("#logTime")
         page.fill("#logMemo", "두통")
         page.click("#logSave")
         page.wait_for_timeout(400)
@@ -278,7 +328,7 @@ def main():
         check("다른 약 기록 1건 저장", len(logs) == 1, logs)
         check("기록에 용량·수량·메모", logs[0]["dose"] == "500mg" and logs[0]["qty"] == 1 and logs[0]["memo"] == "두통", logs[0])
         check("기록에 약 이름 스냅샷", logs[0]["name"] == "타이레놀 500mg", logs[0].get("name"))
-        check("기록에 날짜·시각", logs[0]["d"] == today and logs[0]["at"] == first_time, (logs[0]["d"], logs[0]["at"]))
+        check("기록에 날짜·시각", logs[0]["d"] == today and logs[0]["at"] == saved_time, (logs[0]["d"], logs[0]["at"], saved_time))
         check("오늘 먹은 약 2줄", page.locator("#todayLogList .log-row").count() == 2, page.locator("#todayLogList .log-row").count())
         check("오늘 요약에 횟수", "오늘 2번" in text(page, "#todaySum"), text(page, "#todaySum"))
         ago = page.locator("#todayLogList .log-time small").first.inner_text()
@@ -471,12 +521,16 @@ def main():
         page.click(".seg-btn[data-kind='daily']")
         page.wait_for_timeout(200)
         check("매일 약이면 재고칸 표시", page.locator("#medStockBox").is_visible())
+        check("직접 입력한 약은 「용량 확인」 기본 OFF", page.get_attribute("#medTrack", "aria-checked") == "false", page.get_attribute("#medTrack", "aria-checked"))
+        check("끈 상태에서는 용량칸 강조 없음", "is-track" not in (page.get_attribute("#medDoseZone", "class") or ""))
+        check("끈 상태에서는 안내 숨김", page.locator("#medTrackInfo").is_hidden())
         check("매일 약 단위 ml 선택 가능", page.locator("#medUnit option").all_inner_texts() == ["알", "정", "포", "ml"], page.locator("#medUnit option").all_inner_texts())
         page.fill("#medStockInput", "60")
         page.click("#medSave")
         page.wait_for_timeout(400)
         vit = med_id(page, "비타민D")
         check("매일 약 추가", bool(vit), vit)
+        check("비타민D trackDose False 저장", med_of(page, "비타민D").get("trackDose") is False, med_of(page, "비타민D"))
         check("매일 약 재고 60 저장", med_of(page, "비타민D").get("stock") == 60, med_of(page, "비타민D"))
         check("내 약에 남은 60알", "남은 60알" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
         page.click(f".med-rec[data-rec='{vit}']")
@@ -770,9 +824,170 @@ def main():
         wpage.click("#takeBtn")
         wpage.clock.run_for(300)
         check("탈모약 날짜 기준 복용 완료 유지", text(wpage, "#doseStatus") == "오늘 몫 챙겼어요", text(wpage, "#doseStatus"))
-        check("탈모약 복용도 24시간 목록에 시간과 함께", "탈모약" in text(wpage, "#winLogList") and "오전 8:30" in text(wpage, "#winLogList"),
+        check("탈모약은 용량 확인 OFF라 24시간 카드에 안 올라감", "탈모약" not in text(wpage, "#winLogList"),
               text(wpage, "#winLogList").replace("\n", " | "))
+        check("탈모약 기록은 오늘 목록에 시각과 함께", "탈모약" in text(wpage, "#todayLogList") and "오전 8:30" in text(wpage, "#todayLogList"),
+              text(wpage, "#todayLogList").replace("\n", " | "))
         wctx.close()
+
+        # ── v2.2 「용량 확인」 토글 · 먹은 시각 고르기 (시계 고정: 2026-12-09 15:00 KST) ──────
+        tctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        tpage = tctx.new_page()
+        tpage.set_default_timeout(8000)
+        terrors = []
+        tpage.on("console", lambda m: terrors.append("console: " + m.text) if m.type == "error" else None)
+        tpage.on("pageerror", lambda e: terrors.append("pageerror: " + str(e)))
+        tpage.clock.install(time=datetime.datetime(2026, 12, 9, 15, 0, 0, tzinfo=KST))
+        tpage.goto(base)
+        tpage.clock.run_for(500)
+
+        check("24시간 카드 이름표 「용량 확인」", text(tpage, "#winTag") == "용량 확인", text(tpage, "#winTag"))
+        check("용량 확인 켠 약 없음 안내", "「용량 확인」을 켠 약이 없어요" in text(tpage, "#winLogList"),
+              text(tpage, "#winLogList"))
+        check("용량 확인 켠 약 없음 요약", "용량 확인 켠 약만" in text(tpage, "#winSum"), text(tpage, "#winSum"))
+        check("용량 확인 켠 약 없으면 합계 숨김", tpage.locator("#winTotals").is_hidden())
+        tpage.screenshot(path=os.path.join(OUT, "24_v22_no_track_390.png"))
+
+        def seed2(state_obj):
+            tpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+            tpage.reload()
+            tpage.clock.run_for(400)
+
+        def rec2(rid, d, at, qty, name="타이레놀 500mg", dose="500mg", unit="알"):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose, "qty": qty, "unit": unit, "memo": "", "cut": 0}
+
+        def badges():
+            return tpage.evaluate("""() => {
+              const out = {};
+              document.querySelectorAll('#medList .med-row').forEach(r => {
+                const n = r.querySelector('.med-name').textContent;
+                out[n] = [...r.querySelectorAll('.tag')].map(t => t.textContent);
+              });
+              return out;
+            }""")
+
+        # trackDose를 적어 두지 않은 v2.1 데이터 → 규칙대로 자동 추정
+        seed2({
+            "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
+            "meds": {
+                "hair": {"id": "hair", "name": "탈모약", "kind": "daily", "dose": "1mg", "qty": 1, "unit": "알", "memo": "", "createdAt": "2026-12-07"},
+                "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1, "unit": "알", "memo": "",
+                       "maxDayMg": 4000, "minGapH": 4, "createdAt": "2026-12-07"},
+                "c1": {"id": "c1", "name": "감기약", "kind": "occasional", "dose": "1회분", "qty": 1, "unit": "포", "memo": "", "createdAt": "2026-12-07"},
+                "p1": {"id": "p1", "name": "두통약", "kind": "occasional", "dose": "300mg", "qty": 1, "unit": "알", "memo": "", "createdAt": "2026-12-07"},
+                "d1": {"id": "d1", "name": "비타민D", "kind": "daily", "dose": "1000IU", "qty": 1, "unit": "알", "memo": "",
+                       "stock": 30, "cap": 30, "refills": [], "createdAt": "2026-12-07"},
+            },
+            "logs": {
+                "t1": [rec2("t1a", "2026-12-09", "08:00", 1)],
+                "c1": [rec2("c1a", "2026-12-09", "12:00", 1, "감기약", "1회분", "포")],
+                "p1": [rec2("p1a", "2026-12-09", "13:00", 1, "두통약", "300mg")],
+                "d1": [rec2("d1a", "2026-12-09", "09:00", 1, "비타민D", "1000IU")],
+            },
+        })
+
+        b = badges()
+        check("추정: 하루 한도 있던 타이레놀은 「용량」 배지", "용량" in (b.get("타이레놀 500mg") or []), b)
+        check("추정: 어쩌다·mg 두통약도 「용량」 배지", "용량" in (b.get("두통약") or []), b)
+        check("추정: 감기약은 배지 없음", "용량" not in (b.get("감기약") or []), b)
+        check("추정: 비타민D는 배지 없음", "용량" not in (b.get("비타민D") or []), b)
+        check("추정: 탈모약은 배지 없음", "용량" not in (b.get("탈모약") or []), b)
+
+        check("24시간 목록엔 용량 확인 약만(2줄)", tpage.locator("#winLogList .log-row").count() == 2,
+              tpage.locator("#winLogList .log-row").count())
+        check("24시간 목록에 감기약·비타민D 없음", "감기약" not in text(tpage, "#winLogList") and "비타민D" not in text(tpage, "#winLogList"),
+              text(tpage, "#winLogList").replace("\n", " | "))
+        check("24시간 합계에 타이레놀·두통약",
+              "타이레놀 500mg · 최근 24시간 1번 500mg" in text(tpage, "#winTotals") and "두통약 · 최근 24시간 1번 300mg" in text(tpage, "#winTotals"),
+              text(tpage, "#winTotals").replace("\n", " | "))
+        check("24시간 합계에 감기약·비타민D 없음", "감기약" not in text(tpage, "#winTotals") and "비타민D" not in text(tpage, "#winTotals"),
+              text(tpage, "#winTotals").replace("\n", " | "))
+        check("오늘 목록엔 끈 약도 시각과 함께",
+              tpage.locator("#todayLogList .log-row").count() == 4 and "오후 12:00" in text(tpage, "#todayLogList") and "감기약" in text(tpage, "#todayLogList"),
+              text(tpage, "#todayLogList").replace("\n", " | "))
+        tpage.screenshot(path=os.path.join(OUT, "25_v22_track_only_390.png"))
+
+        # 타이레놀 「용량 확인」 끄기
+        tpage.click(".med-main[data-med='t1']")
+        tpage.clock.run_for(300)
+        check("수정 시트: 타이레놀 용량 확인 ON", tpage.get_attribute("#medTrack", "aria-checked") == "true", tpage.get_attribute("#medTrack", "aria-checked"))
+        tpage.click("#medTrack")
+        tpage.clock.run_for(200)
+        check("스위치 끄면 OFF 표시",
+              tpage.get_attribute("#medTrack", "aria-checked") == "false" and "on" not in (tpage.get_attribute("#medTrackBar", "class") or ""),
+              (tpage.get_attribute("#medTrack", "aria-checked"), tpage.get_attribute("#medTrackBar", "class")))
+        check("끄면 용량 안내 숨김", tpage.locator("#medTrackInfo").is_hidden())
+        tpage.click("#medSave")
+        tpage.clock.run_for(350)
+        check("trackDose False 저장", med_of(tpage, "타이레놀 500mg").get("trackDose") is False, med_of(tpage, "타이레놀 500mg"))
+        check("끄면 24시간 목록에서 빠짐", "타이레놀" not in text(tpage, "#winLogList"), text(tpage, "#winLogList").replace("\n", " | "))
+        check("끄면 24시간 합계에서 빠짐", "타이레놀" not in text(tpage, "#winTotals"), text(tpage, "#winTotals").replace("\n", " | "))
+        check("끄면 내 약 배지도 사라짐", "용량" not in (badges().get("타이레놀 500mg") or []), badges())
+        check("꺼도 오늘 목록엔 그대로", "타이레놀 500mg" in text(tpage, "#todayLogList") and "오전 8:00" in text(tpage, "#todayLogList"),
+              text(tpage, "#todayLogList").replace("\n", " | "))
+
+        # 끈 약의 기록 시트 — 합계·경고 없이 시각만
+        tpage.click(".med-rec[data-rec='t1']")
+        tpage.clock.run_for(300)
+        check("끈 약 기록 시트: 24시간 합계 숨김", tpage.locator("#logTotal").is_hidden())
+        check("끈 약 기록 시트 안내", "용량 확인" in text(tpage, "#logHint"), text(tpage, "#logHint"))
+        check("끈 약 머리말에 '용량 확인 중' 없음", "용량 확인 중" not in text(tpage, "#logMedSub"), text(tpage, "#logMedSub"))
+        tpage.click("#logTimeChips [data-min='120']")
+        tpage.clock.run_for(200)
+        check("「2시간 전」 칩 → 13:00", tpage.input_value("#logTime") == "13:00", tpage.input_value("#logTime"))
+        check("큰 표시 오후 1:00", text(tpage, "#logTimeBig") == "오후 1:00", text(tpage, "#logTimeBig"))
+        tpage.click("#logSave")
+        tpage.clock.run_for(450)
+        t1logs = store(tpage)["logs"].get("t1", [])
+        check("칩으로 고른 시각이 그대로 저장", any(r["at"] == "13:00" for r in t1logs), t1logs)
+        check("끈 약도 기록은 남음(2건)", len(t1logs) == 2, len(t1logs))
+
+        # 자정을 넘기는 조절
+        tpage.click(".med-rec[data-rec='t1']")
+        tpage.clock.run_for(300)
+        tpage.fill("#logTime", "00:05")
+        tpage.clock.run_for(150)
+        tpage.click("#logTimeMinus10")
+        tpage.clock.run_for(200)
+        check("자정 넘김: 00:05에서 −10분 → 어제 23:55",
+              tpage.input_value("#logDate") == "2026-12-08" and tpage.input_value("#logTime") == "23:55",
+              (tpage.input_value("#logDate"), tpage.input_value("#logTime")))
+        check("자정 넘기면 큰 표시 오후 11:55", text(tpage, "#logTimeBig") == "오후 11:55", text(tpage, "#logTimeBig"))
+        tpage.click("#logClose")
+        tpage.clock.run_for(300)
+
+        # 감기약 「용량 확인」 켜기
+        tpage.click(".med-main[data-med='c1']")
+        tpage.clock.run_for(300)
+        tpage.click("#medTrackBar .track-title")
+        tpage.clock.run_for(200)
+        check("감기약 용량 확인 켜짐(바 전체가 눌림)", tpage.get_attribute("#medTrack", "aria-checked") == "true", tpage.get_attribute("#medTrack", "aria-checked"))
+        check("켜면 안내 문구(한도 없이 합계만)", "최근 24시간 합계를 세고" in text(tpage, "#medTrackInfo"), text(tpage, "#medTrackInfo"))
+        tpage.screenshot(path=os.path.join(OUT, "26_v22_track_on_sheet_390.png"))
+        tpage.click("#medSave")
+        tpage.clock.run_for(350)
+        check("감기약 trackDose True 저장", med_of(tpage, "감기약").get("trackDose") is True, med_of(tpage, "감기약"))
+        check("켜면 24시간 목록에 감기약", "감기약" in text(tpage, "#winLogList"), text(tpage, "#winLogList").replace("\n", " | "))
+        check("켜면 24시간 합계에 감기약", "감기약 · 최근 24시간 1번" in text(tpage, "#winTotals"), text(tpage, "#winTotals").replace("\n", " | "))
+        check("켜도 타이레놀은 여전히 빠짐", "타이레놀" not in text(tpage, "#winTotals"), text(tpage, "#winTotals").replace("\n", " | "))
+        tpage.screenshot(path=os.path.join(OUT, "27_v22_cold_on_390.png"))
+
+        # 켠 약의 기록 시트 — 합계·경고 다시 보임
+        tpage.click(".med-rec[data-rec='c1']")
+        tpage.clock.run_for(300)
+        check("켠 약 기록 시트: 24시간 합계 보임", tpage.locator("#logTotal").is_visible() and "최근 24시간" in text(tpage, "#logTotal"),
+              text(tpage, "#logTotal"))
+        check("켠 약 머리말에 '용량 확인 중'", "용량 확인 중" in text(tpage, "#logMedSub"), text(tpage, "#logMedSub"))
+        tpage.click("#logClose")
+        tpage.clock.run_for(300)
+        check("콘솔 에러 0건(v2.2)", len(terrors) == 0, terrors[:3])
+        tctx.close()
 
         browser.close()
 

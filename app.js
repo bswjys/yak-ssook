@@ -1,9 +1,12 @@
-/* 약쏘옥 v2.1 · 탈모약 + 다른 약 복용 기록
+/* 약쏘옥 v2.2 · 탈모약 + 다른 약 복용 기록
  * - 모든 기록은 이 브라우저의 localStorage('yak-ssook.v1' 키 · 스키마 v2)에만 저장한다.
  * - 키 이름은 v1 그대로 두어, 이미 저장된 탈모약 기록을 옮기지 않고 그대로 읽는다.
  * - 개인정보·실명 없음. 외부 전송 없음.
  * - v2.1: 용량을 적은 약은 '오늘 0시'가 아니라 먹은 시각 기준 최근 24시간 합산.
  *   첫 복용 시점에서 24시간이 지나면 그 기록은 합산에서 자동으로 빠진다(리셋).
+ * - v2.2: 약마다 「용량 확인」 토글(trackDose)을 두어, 켠 약만 24시간 합산·리셋 계산에 넣는다.
+ *   복용 기록 시트의 먹은 시각은 큰 표시 + 빠른 칩(지금/30분 전/1시간 전/2시간 전) + ±10분으로
+ *   아이폰 사파리에서도 확실히 고를 수 있게 했다.
  */
 (() => {
   'use strict';
@@ -19,11 +22,11 @@
   const TIME_RE = /^\d{2}:\d{2}$/;
 
   const PRESETS = [
-    { key: 'tylenol500', name: '타이레놀 500mg', dose: '500mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 4000, minGapH: 4, memo: '두통·발열' },
-    { key: 'tylenolER', name: '타이레놀 ER 650mg', dose: '650mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 4000, minGapH: 8, memo: '서방형' },
-    { key: 'ibu200', name: '이부프로펜 200mg', dose: '200mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 1200, minGapH: 6, memo: '염증·통증' },
-    { key: 'cold', name: '감기약', dose: '1회분', qty: 1, unit: '포', kind: 'occasional', memo: '하루 3번' },
-    { key: 'custom', name: '직접 입력', custom: true }
+    { key: 'tylenol500', name: '타이레놀 500mg', dose: '500mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 4000, minGapH: 4, memo: '두통·발열', trackDose: true },
+    { key: 'tylenolER', name: '타이레놀 ER 650mg', dose: '650mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 4000, minGapH: 8, memo: '서방형', trackDose: true },
+    { key: 'ibu200', name: '이부프로펜 200mg', dose: '200mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 1200, minGapH: 6, memo: '염증·통증', trackDose: true },
+    { key: 'cold', name: '감기약', dose: '1회분', qty: 1, unit: '포', kind: 'occasional', memo: '하루 3번', trackDose: false },
+    { key: 'custom', name: '직접 입력', custom: true, trackDose: false }
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -101,6 +104,11 @@
     medName: $('medName'),
     medKind: $('medKind'),
     medDose: $('medDose'),
+    medTrack: $('medTrack'),
+    medTrackBar: $('medTrackBar'),
+    medTrackInfo: $('medTrackInfo'),
+    medDoseZone: $('medDoseZone'),
+    medLogNote: $('medLogNote'),
     medDosePresets: $('medDosePresets'),
     medQty: $('medQty'),
     medQtyMinus: $('medQtyMinus'),
@@ -121,6 +129,10 @@
     logMedSub: $('logMedSub'),
     logDate: $('logDate'),
     logTime: $('logTime'),
+    logTimeBig: $('logTimeBig'),
+    logTimeChips: $('logTimeChips'),
+    logTimeMinus10: $('logTimeMinus10'),
+    logTimePlus10: $('logTimePlus10'),
     logDose: $('logDose'),
     logDosePresets: $('logDosePresets'),
     logQty: $('logQty'),
@@ -287,9 +299,34 @@
     return per * (Number(rec.qty) || 1);
   }
 
+  /* '500mg' 처럼 글자에 적힌 mg 값 (mg 표기가 없으면 0) */
+  function doseMgOf(text) {
+    const m = /([\d.]+)\s*(mg|밀리그램)/i.exec(String(text || ''));
+    if (!m) return 0;
+    const n = Number(m[1]);
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  /* 「용량 확인」 값이 없던 예전 데이터에서 켤지 말지 추정
+   * - 탈모약은 기본 OFF
+   * - 하루 한도(maxDayMg)를 기억해 둔 약 = 용량을 확인하던 약 → ON
+   * - 어쩌다 먹는 약인데 용량이 mg로 적혀 있음(진통제류) → ON, 그 외(감기약·영양제 등) → OFF
+   */
+  function guessTrackDose(raw, med) {
+    if (med.id === HAIR) return false;
+    if (finite(raw.maxDayMg) && raw.maxDayMg > 0) return true;
+    return med.kind === 'occasional' && doseMgOf(med.dose) > 0;
+  }
+
+  /* 최근 24시간 용량 합산·리셋 대상인지 */
+  function isTracked(medId) {
+    const med = state.meds[medId];
+    return Boolean(med && med.trackDose);
+  }
+
   /* ── 저장 ───────────────────────── */
   function hairMed() {
-    return { id: HAIR, name: '탈모약', kind: 'daily', dose: '1mg', qty: 1, unit: '알', memo: '', pinned: true, createdAt: todayISO() };
+    return { id: HAIR, name: '탈모약', kind: 'daily', dose: '1mg', qty: 1, unit: '알', memo: '', pinned: true, trackDose: false, createdAt: todayISO() };
   }
 
   function blank() {
@@ -322,6 +359,8 @@
     };
     if (finite(raw.maxDayMg) && raw.maxDayMg > 0) med.maxDayMg = clamp(Math.round(raw.maxDayMg), 1, 20000);
     if (finite(raw.minGapH) && raw.minGapH > 0) med.minGapH = clamp(Math.round(Number(raw.minGapH) * 2) / 2, 0.5, 48);
+    /* v2.2 「용량 확인」 — 명시된 값이 없으면(v2 데이터) 자연스럽게 추정한다 */
+    med.trackDose = typeof raw.trackDose === 'boolean' ? raw.trackDose : guessTrackDose(raw, med);
     if (id === HAIR) {
       med.pinned = true;
       med.kind = 'daily';
@@ -867,18 +906,29 @@
     el.todayLogList.replaceChildren(frag);
   }
 
-  /* 최근 24시간 안에 먹은 약 — 어제·오늘 기록을 한 줄로, 24시간이 지나면 자동으로 빠진다 */
+  /* 최근 24시간 안에 먹은 약 — 어제·오늘 기록을 한 줄로, 24시간이 지나면 자동으로 빠진다
+   * 「용량 확인」을 켠 약만 이 카드에 올린다(끈 약은 오늘 먹은 약·달력에만 남는다) */
+  function trackedWinRecs(whenMs) {
+    return windowRecs(null, whenMs).filter((r) => isTracked(r.medId));
+  }
+
+  function anyTracked() {
+    return Object.keys(state.meds).some((id) => isTracked(id));
+  }
+
   function renderWin() {
     const now = Date.now();
-    const recs = windowRecs(null, now);
+    const recs = trackedWinRecs(now);
 
     const frag = document.createDocumentFragment();
     if (!recs.length) {
       const p = document.createElement('p');
       p.className = 'empty-note';
-      p.textContent = '24시간 안에 먹은 기록이 없어요. 새로 먹으면 여기에 쌓여요.';
+      p.textContent = anyTracked()
+        ? '24시간 안에 먹은 기록이 없어요. 새로 먹으면 여기에 쌓여요.'
+        : '「용량 확인」을 켠 약이 없어요. 내 약에서 켜면 이 카드에 24시간 합산돼요.';
       frag.appendChild(p);
-      el.winSum.textContent = '아직 없어요';
+      el.winSum.textContent = anyTracked() ? '아직 없어요' : '용량 확인 켠 약만 보여요';
     } else {
       recs.slice().reverse().forEach((rec) => {
         frag.appendChild(logRow(rec, { showDate: true, nowMs: now }));
@@ -893,7 +943,7 @@
   /* 약별 최근 24시간 합계 + 언제 리셋되는지 */
   function renderWinTotals(nowMs) {
     const by = {};
-    windowRecs(null, nowMs).forEach((r) => { (by[r.medId] = by[r.medId] || []).push(r); });
+    trackedWinRecs(nowMs).forEach((r) => { (by[r.medId] = by[r.medId] || []).push(r); });
 
     const rows = Object.keys(by).map((id) => {
       const arr = by[id].slice().sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0));
@@ -906,7 +956,7 @@
         max: med && med.maxDayMg ? med.maxDayMg : 0,
         first: arr[0]
       };
-    }).filter((x) => x.max > 0 || x.count > 1 || (x.mg > 0 && x.id !== HAIR));
+    }).filter((x) => x.count > 0);
 
     if (!rows.length) {
       el.winTotals.hidden = true;
@@ -1011,7 +1061,12 @@
       return last ? `오늘 아직 · 마지막 ${stampOf(last, now)}` : '오늘 아직';
     }
 
-    /* 용량을 적은 약은 최근 24시간 합산 */
+    /* 「용량 확인」을 끈 약은 마지막 복용만 */
+    if (!med.trackDose) {
+      return last ? `마지막 ${stampOf(last, now)} (${agoText(last)})` : '기록 없음';
+    }
+
+    /* 용량을 확인하는 약은 최근 24시간 합산 */
     const recs = windowRecs(med.id, now);
     if (!recs.length) {
       return last ? `최근 24시간 기록 없음 · 마지막 ${stampOf(last, now)}` : '기록 없음';
@@ -1054,6 +1109,12 @@
         base.textContent = '기본';
         line1.appendChild(base);
       }
+      if (med.trackDose) {
+        const tr = document.createElement('span');
+        tr.className = 'tag track';
+        tr.textContent = '용량';
+        line1.appendChild(tr);
+      }
 
       const line2 = document.createElement('span');
       line2.className = 'med-line2';
@@ -1073,8 +1134,8 @@
       recBtn.type = 'button';
       recBtn.className = 'med-rec';
       recBtn.dataset.rec = id;
-      recBtn.textContent = '＋';
-      recBtn.setAttribute('aria-label', `${med.name} 복용 기록 추가`);
+      recBtn.textContent = '＋ 기록';
+      recBtn.setAttribute('aria-label', `${med.name} 복용 기록 추가 (먹은 시각 적기)`);
 
       wrap.appendChild(main);
       wrap.appendChild(recBtn);
@@ -1377,7 +1438,7 @@
   }
 
   /* ── 약 추가·수정 ───────────────────────── */
-  let medForm = { id: null, maxDayMg: null, minGapH: null, noStock: false };
+  let medForm = { id: null, maxDayMg: null, minGapH: null, trackDose: false, noStock: false };
 
   function renderPresetChips() {
     const frag = document.createDocumentFragment();
@@ -1418,6 +1479,31 @@
     return on ? on.dataset.kind : 'occasional';
   }
 
+  /* ── 「용량 확인」 토글 바 ───────────────────────── */
+  function setTrack(on) {
+    medForm.trackDose = Boolean(on);
+    el.medTrack.classList.toggle('on', medForm.trackDose);
+    el.medTrack.setAttribute('aria-checked', medForm.trackDose ? 'true' : 'false');
+    el.medTrackBar.classList.toggle('on', medForm.trackDose);
+    el.medDoseZone.classList.toggle('is-track', medForm.trackDose);
+    renderTrackInfo();
+  }
+
+  function renderTrackInfo() {
+    if (!medForm.trackDose) {
+      el.medTrackInfo.hidden = true;
+      el.medTrackInfo.textContent = '';
+      return;
+    }
+    const bits = [];
+    if (medForm.maxDayMg) bits.push(`하루 ${fmtMg(medForm.maxDayMg)} 이내`);
+    if (medForm.minGapH) bits.push(`${medForm.minGapH}시간 간격`);
+    el.medTrackInfo.hidden = false;
+    el.medTrackInfo.textContent = bits.length
+      ? `최근 24시간을 세어 ${bits.join(' · ')}인지 알려 드려요`
+      : '최근 24시간 합계를 세고, 마지막 복용에서 24시간이 지나면 저절로 빼 드려요';
+  }
+
   function openMedSheet(medId) {
     const existing = medId ? state.meds[medId] : null;
     const isHair = medId === HAIR;
@@ -1425,6 +1511,7 @@
       id: medId || null,
       maxDayMg: existing && existing.maxDayMg != null ? existing.maxDayMg : null,
       minGapH: existing && existing.minGapH != null ? existing.minGapH : null,
+      trackDose: Boolean(existing && existing.trackDose),
       noStock: isHair
     };
 
@@ -1436,10 +1523,12 @@
       el.medUnit.value = existing.unit || '알';
       el.medMemo.value = existing.memo || '';
       setMedKind(existing.kind || 'daily');
+      setTrack(medForm.trackDose);
       const s = getStock(existing);
       el.medStockInput.value = typeof s === 'number' ? String(s) : '';
       el.medDelete.hidden = isHair;
       el.medStockRefill.hidden = isHair || existing.kind !== 'daily';
+      el.medLogNote.hidden = isHair;
       el.medHint.textContent = isHair
         ? '기본 약은 첫 화면 맨 위 원터치 버튼과 연결돼요. 지우지는 못하고 설정만 바꿀 수 있어요.'
         : '용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.';
@@ -1452,8 +1541,10 @@
       el.medMemo.value = '';
       el.medStockInput.value = '';
       setMedKind('occasional');
+      setTrack(false);
       el.medDelete.hidden = true;
       el.medStockRefill.hidden = true;
+      el.medLogNote.hidden = true;
       el.medHint.textContent = '용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.';
     }
     el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
@@ -1466,6 +1557,7 @@
       el.medName.value = '';
       medForm.maxDayMg = null;
       medForm.minGapH = null;
+      setTrack(false);
       el.medName.focus();
       return;
     }
@@ -1478,6 +1570,7 @@
     medForm.maxDayMg = preset.maxDayMg || null;
     medForm.minGapH = preset.minGapH || null;
     setMedKind(preset.kind || 'occasional');
+    setTrack(preset.trackDose !== false);
   }
 
   function saveMedSheet() {
@@ -1495,7 +1588,8 @@
       dose: str(el.medDose.value, 20),
       qty,
       unit: UNITS.indexOf(el.medUnit.value) !== -1 ? el.medUnit.value : '알',
-      memo: str(el.medMemo.value, 40)
+      memo: str(el.medMemo.value, 40),
+      trackDose: Boolean(medForm.trackDose)
     };
     if (medForm.maxDayMg) data.maxDayMg = medForm.maxDayMg;
     if (medForm.minGapH) data.minGapH = medForm.minGapH;
@@ -1608,6 +1702,7 @@
       el.logTotal.hidden = true;
       return;
     }
+    const track = Boolean(med.trackDose);
     const date = DATE_RE.test(el.logDate.value) ? el.logDate.value : todayISO();
     const when = recTime(date, el.logTime.value);
     const mine = { dose: str(el.logDose.value, 20), qty: readQtyInput(el.logQty) };
@@ -1618,7 +1713,8 @@
     const lines = [];
     let over = false;
 
-    if (med.maxDayMg && totalMg > med.maxDayMg) {
+    /* 하루 한도 초과 경고는 「용량 확인」을 켠 약만 */
+    if (track && med.maxDayMg && totalMg > med.maxDayMg) {
       over = true;
       lines.push(`⚠️ 최근 24시간 총 ${fmtMg(totalMg)} — 하루 ${fmtMg(med.maxDayMg)}을 넘어요`);
     }
@@ -1635,6 +1731,14 @@
     el.logWarn.hidden = lines.length === 0;
     el.logWarn.textContent = lines.join(' · ');
     el.logWarn.classList.toggle('over', over);
+
+    /* 실시간 합계 — 「용량 확인」을 끈 약은 세지 않는다 */
+    if (!track) {
+      el.logTotal.hidden = true;
+      el.logTotal.replaceChildren();
+      el.logTotal.classList.remove('over');
+      return;
+    }
 
     /* 실시간 합계 — 입력한 시각 기준 최근 24시간 */
     const bits = [];
@@ -1659,6 +1763,50 @@
     return mm ? `${hh}시간 ${mm}분` : `${hh}시간`;
   }
 
+  /* ── 먹은 시각 고르기 (아이폰에서도 확실한 시간 설정) ───────────────────────── */
+  function syncTimeBig() {
+    const at = el.logTime.value;
+    el.logTimeBig.textContent = TIME_RE.test(at) ? fmtTime(at) : '시각 없음';
+    const date = DATE_RE.test(el.logDate.value) ? el.logDate.value : todayISO();
+    const hm = TIME_RE.test(at) ? at.split(':').map(Number) : null;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    el.logTimeChips.querySelectorAll('.chip').forEach((b) => {
+      const back = Number(b.dataset.min) || 0;
+      const on = Boolean(hm) && date === todayISO() && nowMin - (hm[0] * 60 + hm[1]) === back;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function setLogTime(at) {
+    el.logTime.value = TIME_RE.test(at || '') ? at : '';
+    syncTimeBig();
+  }
+
+  /* '지금'·'30분 전' 같은 빠른 선택 — 시각과 날짜를 함께 맞춘다(자정을 넘기면 어제) */
+  function quickLogTime(min) {
+    const d = new Date(Date.now() - min * 60000);
+    el.logDate.value = iso(d);
+    setLogTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    renderLogWarn();
+  }
+
+  /* −10분 / ＋10분 — 네이티브 시계를 안 열어도 버튼만으로 고를 수 있게 */
+  function nudgeLogTime(deltaMin) {
+    const date = DATE_RE.test(el.logDate.value) ? el.logDate.value : todayISO();
+    const at = TIME_RE.test(el.logTime.value) ? el.logTime.value : nowHM();
+    const base = recTime(date, at) || new Date();
+    const d = new Date(base.getTime() + deltaMin * 60000);
+    if (iso(d) > todayISO()) {
+      showToast('지금보다 뒤 시각으로는 적을 수 없어요');
+      return;
+    }
+    el.logDate.value = iso(d);
+    setLogTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
+    renderLogWarn();
+  }
+
   function openLogSheet(medId, opts = {}) {
     const med = state.meds[medId];
     if (!med) return;
@@ -1676,20 +1824,23 @@
     const sub = [med.kind === 'daily' ? '매일 먹는 약' : '어쩌다 먹는 약'];
     if (med.maxDayMg) sub.push(`하루 ${fmtMg(med.maxDayMg)} 넘지 않게`);
     if (med.minGapH) sub.push(`${med.minGapH}시간 간격`);
+    if (med.trackDose) sub.push('용량 확인 중');
     if (med.memo) sub.push(med.memo);
     el.logMedSub.textContent = sub.join(' · ');
 
     el.logDate.value = rec ? rec.d : date;
     el.logDate.max = todayISO();
-    el.logTime.value = rec ? (rec.at || '') : (date === todayISO() ? nowHM() : '');
+    setLogTime(rec ? (rec.at || '') : (date === todayISO() ? nowHM() : ''));
     el.logDose.value = rec ? rec.dose : (med.dose || '');
     el.logQty.value = fmtQtyNum(rec ? rec.qty : med.qty);
     el.logUnit.textContent = rec ? (rec.unit || med.unit) : (med.unit || '알');
     el.logMemo.value = rec ? rec.memo : '';
     el.logDelete.hidden = !rec;
-    el.logHint.textContent = med.maxDayMg
-      ? '먹은 양을 적어 두면 하루 총량을 넘지 않는지 바로 보여 드려요.'
-      : '먹은 양을 적어 두면 다음에 먹기 전에 확인할 수 있어요.';
+    el.logHint.textContent = !med.trackDose
+      ? '이 약은 「용량 확인」을 꺼 두어서 24시간 합산에 넣지 않아요. 먹은 시각·용량 기록은 그대로 남아요.'
+      : (med.maxDayMg
+        ? '먹은 양을 적어 두면 하루 총량을 넘지 않는지 바로 보여 드려요.'
+        : '먹은 양을 적어 두면 다음에 먹기 전에 확인할 수 있어요.');
     renderLogPresets(med);
     renderLogWarn();
     openOverlay(el.logWrap);
@@ -1796,7 +1947,7 @@
     renderDaySheet();
     closeOverlay(el.logWrap);
     const totalMg = windowRecs(med.id, Date.now()).reduce((s, r) => s + mgOf(r), 0);
-    const extra = med.maxDayMg && totalMg > med.maxDayMg
+    const extra = med.trackDose && med.maxDayMg && totalMg > med.maxDayMg
       ? ` · ⚠️ 최근 24시간 총 ${fmtMg(totalMg)}`
       : '';
     showToast(`${med.name} 기록했어요${dose ? ` · ${dose}` : ''}${extra}`, {
@@ -2177,6 +2328,11 @@
   el.medUnit.addEventListener('change', () => {
     el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
   });
+  el.medTrack.addEventListener('click', () => setTrack(!medForm.trackDose));
+  el.medTrackBar.addEventListener('click', (e) => {
+    if (e.target.closest('#medTrack')) return;
+    setTrack(!medForm.trackDose);
+  });
   el.medQtyMinus.addEventListener('click', () => {
     el.medQty.value = fmtQtyNum(clamp(readQtyInput(el.medQty) - 0.5, 0.5, 99));
   });
@@ -2188,11 +2344,14 @@
   el.logClose.addEventListener('click', () => closeOverlay(el.logWrap));
   el.logSave.addEventListener('click', saveLogSheet);
   el.logDelete.addEventListener('click', deleteLogFromSheet);
-  el.logNow.addEventListener('click', () => {
-    el.logDate.value = todayISO();
-    el.logTime.value = nowHM();
-    renderLogWarn();
+  el.logNow.addEventListener('click', () => quickLogTime(0));
+  el.logTimeChips.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-min]');
+    if (!chip) return;
+    quickLogTime(Number(chip.dataset.min) || 0);
   });
+  el.logTimeMinus10.addEventListener('click', () => nudgeLogTime(-10));
+  el.logTimePlus10.addEventListener('click', () => nudgeLogTime(10));
   el.logDosePresets.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-dose]');
     if (!chip) return;
@@ -2210,8 +2369,8 @@
   ['input', 'change'].forEach((evt) => {
     el.logDose.addEventListener(evt, renderLogWarn);
     el.logQty.addEventListener(evt, renderLogWarn);
-    el.logTime.addEventListener(evt, renderLogWarn);
-    el.logDate.addEventListener(evt, renderLogWarn);
+    el.logTime.addEventListener(evt, () => { syncTimeBig(); renderLogWarn(); });
+    el.logDate.addEventListener(evt, () => { syncTimeBig(); renderLogWarn(); });
   });
 
   /* 백업·복원 */
@@ -2293,6 +2452,7 @@
       renderWin();
       renderMeds();
     } else if (overlays.indexOf(el.logWrap) !== -1) {
+      syncTimeBig();
       renderLogWarn();
     }
   }, 30000);

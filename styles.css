@@ -1124,3 +1124,171 @@ input, textarea, select { font-size: 16px; }
   font-weight: 700;
   text-align: center;
 }
+
+/* ══════════════════════════════════════════════════════════
+   v2.2 · 먹은 시각 크게 고르기 · 「용량 확인」 토글 바
+   ══════════════════════════════════════════════════════════ */
+
+/* 시트 머리(닫기·저장)는 스크롤해도 위에 붙어 있게 — 아이폰에서 저장 버튼을 잃지 않도록 */
+.sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  margin: 0 -20px;
+  padding: 6px 20px 12px;
+  background: #fff;
+}
+
+/* ── 먹은 시각 ───────────────────────── */
+.time-block {
+  margin: 14px 0 16px;
+  padding: 13px 14px 14px;
+  border-radius: 16px;
+  background: linear-gradient(170deg, #F3F9FF 0%, #EDF4FF 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .16);
+}
+.time-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.time-label { margin-bottom: 0; }
+.time-big {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  color: var(--blue-dark);
+  font-variant-numeric: tabular-nums;
+}
+.time-input {
+  height: 56px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .28);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.time-input:focus { border-color: var(--blue); }
+.time-input::-webkit-datetime-edit { font-weight: 800; }
+.time-input::-webkit-calendar-picker-indicator { opacity: .45; }
+.time-chips { margin-top: 9px; }
+.time-chips .chip {
+  flex: 1 1 0;
+  min-height: 42px;
+  padding: 10px 6px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(49, 130, 246, .18);
+  color: var(--blue-dark);
+  font-size: 13px;
+  text-align: center;
+}
+.time-chips .chip.on {
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 5px 12px rgba(49, 130, 246, .28);
+}
+.time-adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.time-step {
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  box-shadow: inset 0 0 0 1px rgba(49, 130, 246, .18);
+  transition: transform .12s ease, background .12s ease;
+}
+.time-step:active { transform: scale(.97); background: var(--blue-soft); }
+
+/* ── 「용량 확인」 토글 바 ───────────────────────── */
+.track-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 2px 0 14px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: background .18s ease, box-shadow .18s ease;
+}
+.track-bar.on {
+  background: var(--blue-soft);
+  box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .22);
+}
+.track-copy { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.track-title { font-size: 15px; font-weight: 800; letter-spacing: -0.35px; color: var(--ink-2); }
+.track-bar.on .track-title { color: var(--blue-dark); }
+.track-sub {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: -0.1px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.track-bar.on .track-sub { color: var(--blue-dark); opacity: .82; }
+
+.switch {
+  flex: none;
+  width: 54px; height: 32px;
+  padding: 3px;
+  border-radius: 999px;
+  background: #D7DCE1;
+  transition: background .18s ease;
+  display: flex;
+  align-items: center;
+}
+.switch-knob {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(17, 24, 39, .22);
+  transform: translateX(0);
+  transition: transform .18s ease;
+}
+.switch.on { background: var(--blue); }
+.switch.on .switch-knob { transform: translateX(22px); }
+
+/* 용량 확인이 켜졌을 때만 1회 용량칸을 파랗게 강조 */
+.dose-zone { transition: opacity .18s ease; }
+.dose-zone.is-track .field-label { color: var(--blue-dark); }
+.dose-zone.is-track #medDose { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .38); }
+.track-info {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.15px;
+  word-break: keep-all;
+}
+.track-note { margin-top: 10px; }
+.track-note b { color: var(--ink-2); font-weight: 800; }
+
+/* 내 약 목록: 「용량」 배지 + 기록 버튼 이름 */
+.tag.track { background: #EEF2FF; color: #4356CE; box-shadow: inset 0 0 0 1px rgba(67, 86, 206, .18); }
+.med-rec {
+  width: auto;
+  min-width: 66px;
+  padding: 0 11px;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+@media (max-width: 360px) {
+  .time-big { font-size: 21px; }
+  .time-chips .chip { font-size: 12px; padding: 10px 4px; }
+  .med-rec { min-width: 58px; padding: 0 8px; font-size: 12px; }
+}
