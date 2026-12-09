@@ -727,13 +727,15 @@
       el.stockBar.setAttribute('aria-valuetext', `${s}알 남음`);
 
       const last = state.refills[state.refills.length - 1];
+      const per = pillsFor(med.qty);
+      const left = per === 1 ? `약 ${s}일치 남았어요` : `약 ${Math.floor(s / per)}번분(${s}알) 남았어요`;
       if (s === 0) {
         el.stockMeta.textContent = '남은 약이 없어요 · 약을 채워 주세요';
       } else if (last) {
         const sign = last.amount > 0 ? '+' : '';
-        el.stockMeta.textContent = `약 ${s}일치 남았어요 · 마지막 리필 ${fmtMD(last.at)} ${sign}${last.amount}알`;
+        el.stockMeta.textContent = `${left} · 마지막 리필 ${fmtMD(last.at)} ${sign}${last.amount}알`;
       } else {
-        el.stockMeta.textContent = `약 ${s}일치 남았어요 · 먹을 때마다 ${pillsFor(med.qty)}알씩 줄어요`;
+        el.stockMeta.textContent = `${left} · 먹을 때마다 ${per}알씩 줄어요`;
       }
 
       el.stockAlert.hidden = s > LOW_STOCK;
@@ -750,7 +752,7 @@
       el.stockFill.classList.remove('low');
       el.stockBar.setAttribute('aria-valuenow', '0');
       el.stockBar.setAttribute('aria-valuetext', '남은 약 미설정');
-      el.stockMeta.textContent = `처방받은 ${med.unit || '알'} 수를 넣어 두면 먹을 때마다 줄어요`;
+      el.stockMeta.textContent = `처방받은 ${med.unit || '알'} 수를 넣어 두면 먹을 때마다 ${pillsFor(med.qty)}알씩 줄어요`;
       el.stockAlert.hidden = true;
       el.stockAlert.classList.remove('is-out');
       el.refillBtn.textContent = '알 수 입력';
