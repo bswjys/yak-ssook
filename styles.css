@@ -705,3 +705,393 @@ input, textarea, select { font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ══════════════════════════════════════════════════════════
+   v2 · 다른 약 추가 · 용량 기입 · 여러 번 복용 기록
+   ══════════════════════════════════════════════════════════ */
+
+.dose-dose { margin-top: 4px; font-size: 13px; font-weight: 600; color: var(--ink-3); letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
+.is-done .dose-dose { color: var(--mint-deep); }
+
+.kicker-tag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.1px;
+  vertical-align: 1px;
+}
+
+/* ── 오늘 먹은 약 ───────────────────────── */
+.today-card { padding: 18px 18px 14px; }
+.today-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.today-sum {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  letter-spacing: -0.2px;
+  line-height: 1.4;
+}
+.today-note { margin-top: 10px; font-size: 11.5px; color: var(--ink-4); letter-spacing: -0.1px; }
+.empty-note {
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 13px;
+  color: var(--ink-3);
+  line-height: 1.5;
+  letter-spacing: -0.2px;
+}
+
+.log-list { display: grid; gap: 6px; }
+.log-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  text-align: left;
+  transition: transform .12s ease, background .12s ease;
+}
+.log-row:active { transform: scale(.99); background: #EDF0F3; }
+.log-dot {
+  flex: none;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: var(--blue);
+  box-shadow: 0 0 0 4px rgba(49, 130, 246, .12);
+}
+.log-dot.hair { background: var(--mint); box-shadow: 0 0 0 4px rgba(0, 179, 134, .12); }
+.log-main { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.log-name { font-size: 14.5px; font-weight: 700; letter-spacing: -0.3px; color: var(--ink); }
+.log-dose { font-size: 12.5px; font-weight: 600; color: var(--blue-dark); letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
+.log-memo { font-size: 12px; color: var(--ink-3); letter-spacing: -0.1px; }
+.log-time {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.log-time small { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+
+/* ── 내 약 ───────────────────────── */
+.meds-card { padding: 18px 18px 14px; }
+.meds-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.meds-sub { margin-top: 2px; font-size: 12.5px; color: var(--ink-3); letter-spacing: -0.1px; }
+.meds-foot { margin-top: 10px; font-size: 11.5px; color: var(--ink-4); letter-spacing: -0.1px; }
+
+.med-list { display: grid; gap: 8px; }
+.med-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.med-row.is-hair { background: linear-gradient(160deg, #F3F9FF 0%, #F7F8FA 100%); }
+.med-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+  border-radius: 10px;
+  transition: opacity .12s ease;
+}
+.med-main:active { opacity: .6; }
+.med-line1 { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.med-name { font-size: 15px; font-weight: 800; letter-spacing: -0.35px; color: var(--ink); }
+.med-line2 { font-size: 12.5px; font-weight: 600; color: var(--blue-dark); letter-spacing: -0.2px; font-variant-numeric: tabular-nums; }
+.med-line3 { font-size: 12px; color: var(--ink-3); letter-spacing: -0.15px; font-variant-numeric: tabular-nums; }
+
+.tag {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.1px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.tag.daily { background: var(--mint-soft); color: var(--mint-deep); box-shadow: inset 0 0 0 1px rgba(0, 179, 134, .18); }
+.tag.basic { background: var(--blue-soft); color: var(--blue-dark); box-shadow: inset 0 0 0 1px rgba(49, 130, 246, .16); }
+
+.med-rec {
+  flex: none;
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: 13px;
+  background: #fff;
+  color: var(--blue);
+  font-size: 19px;
+  font-weight: 800;
+  box-shadow: var(--shadow-soft);
+  transition: transform .12s ease, background .12s ease;
+}
+.med-rec:active { transform: scale(.94); background: var(--blue-soft); }
+
+.soft-btn.ghost-soft { background: #fff; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ── 달력 범례·점 ───────────────────────── */
+.cal-day { position: relative; }
+.cal-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 5px; height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--mint);
+}
+.cal-day.future .cal-dot { display: none; }
+.cal-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.cal-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+.cal-legend .lg::before {
+  content: '';
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.cal-legend .lg-other::before { background: var(--mint); }
+
+/* ── 칩·세그먼트·스테퍼 ───────────────────────── */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+.chip-row.tight { margin-top: 7px; margin-bottom: 10px; }
+.chip {
+  padding: 9px 13px;
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: transform .12s ease, background .12s ease, color .12s ease;
+}
+.chip:active { transform: scale(.96); background: var(--blue-soft); color: var(--blue-dark); }
+
+.seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.seg-btn {
+  min-height: 46px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-3);
+  letter-spacing: -0.3px;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.seg-btn.on { background: #fff; color: var(--blue-dark); box-shadow: var(--shadow-soft); }
+
+.qty-row { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; }
+.stepper {
+  display: grid;
+  grid-template-columns: 52px 1fr 52px;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.step-btn {
+  height: 46px;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 20px;
+  font-weight: 800;
+  box-shadow: var(--shadow-soft);
+  transition: transform .12s ease, color .12s ease;
+}
+.step-btn:active { transform: scale(.94); color: var(--blue); }
+.qty-input {
+  height: 46px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.qty-input:focus { outline: none; background: #fff; border-radius: 10px; }
+.qty-input::-webkit-outer-spin-button,
+.qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.qty-input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+.qty-unit {
+  flex: none;
+  min-width: 46px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.unit-select {
+  flex: none;
+  width: 86px;
+  padding: 0 12px;
+  background-image: none;
+  font-weight: 700;
+}
+.stock-input.small { height: 52px; font-size: 20px; }
+.label-note { font-weight: 600; color: var(--ink-4); font-size: 11.5px; }
+#medStockBox { margin-bottom: 14px; }
+
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+.field-grid .field-label { margin-bottom: 6px; }
+.sheet-body > .field-label { margin-top: 4px; }
+.input[type=date], .input[type=time] { font-weight: 700; padding: 0 12px; }
+
+.log-head {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 13px 14px;
+  border-radius: 15px;
+  background: var(--blue-soft);
+}
+.log-head-name { font-size: 17px; font-weight: 800; letter-spacing: -0.4px; color: var(--blue-dark); }
+.log-head-sub { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: -0.1px; }
+
+.log-warn {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--amber-soft);
+  color: var(--amber-deep);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: -0.2px;
+}
+.log-warn.over { background: var(--danger-soft); color: #C4303C; }
+
+.btn.danger-text { background: var(--danger-soft); color: #C4303C; }
+.btn.danger-text:active { background: #FFE2E5; }
+
+/* ── 하루 상세 ───────────────────────── */
+.day-sub { margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--ink-2); letter-spacing: -0.2px; }
+.day-label { margin: 18px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--ink-3); letter-spacing: -0.1px; }
+.day-med { display: grid; gap: 8px; }
+.day-hair-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, #F3F9FF 0%, #F7F8FA 100%);
+}
+.day-hair-main { display: flex; flex-direction: column; gap: 2px; text-align: left; min-width: 0; }
+.day-hair-title { font-size: 14.5px; font-weight: 800; letter-spacing: -0.35px; color: var(--ink); }
+.day-hair-sub { font-size: 12.5px; color: var(--ink-3); letter-spacing: -0.15px; }
+.day-hair-del {
+  flex: none;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#dayMedChips { margin-top: 0; }
+.log-list.day { gap: 6px; }
+
+@media (max-width: 360px) {
+  .today-card, .meds-card { padding: 15px; }
+  .med-name { font-size: 14px; }
+  .med-rec { width: 38px; height: 38px; }
+  .stepper { grid-template-columns: 46px 1fr 46px; }
+  .unit-select { width: 72px; }
+}
+
+/* 달력: 탈모약 복용한 날 위에서는 점을 흰색으로 */
+.cal-day.taken .cal-dot { background: #fff; }
+
+/* 단위 선택: 화살표가 보이도록 */
+.unit-select {
+  background-color: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1.5L6 6.5l5-5' fill='none' stroke='%238B95A1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 28px;
+}
+
+/* 오늘 약별 횟수·총량 요약 */
+.day-total {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--soft);
+}
+.total-row { font-size: 12px; font-weight: 600; color: var(--ink-2); letter-spacing: -0.15px; font-variant-numeric: tabular-nums; }
+.total-row.over { color: #C4303C; font-weight: 800; }
+
+.link-btn.med-refill {
+  display: block;
+  margin-top: 8px;
+  padding: 9px 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--blue-dark);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}

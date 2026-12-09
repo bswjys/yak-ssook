@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>약쏘옥 · 탈모약 체크</title>
-<meta name="description" content="탈모약, 오늘 먹었는지 헷갈릴 때 — 한 번 눌러 복용 체크, 남은 약 세기, 복용 달력까지 한 화면에.">
+<title>약쏘옥 · 약 복용 체크</title>
+<meta name="description" content="탈모약·타이레놀 같은 약을 언제 얼마나 먹었는지 — 한 번 눌러 복용 체크, 용량·복용 횟수 기록, 남은 약 세기, 복용 달력까지 한 화면에.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F2F4F6">
 <meta name="color-scheme" content="light">
@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=1">
+<link rel="stylesheet" href="./styles.css?v=2">
 </head>
 <body>
 <div class="app" id="app">
@@ -25,7 +25,7 @@
     <div class="brand">
       <img class="brand-mark" src="./icon.svg" alt="" width="40" height="40">
       <div class="brand-copy">
-        <p class="brand-sub">탈모약 체크</p>
+        <p class="brand-sub">약 챙기기</p>
         <h1 class="brand-title">약쏘옥</h1>
       </div>
     </div>
@@ -38,12 +38,13 @@
 
   <main>
 
-    <!-- ── 오늘 복용 ───────────────────────── -->
+    <!-- ── 오늘 복용 (탈모약 원터치) ───────────────────────── -->
     <section class="card dose-card" id="doseCard" aria-label="오늘 복용">
       <div class="dose-top">
         <div class="dose-copy">
           <p class="dose-eyebrow">오늘 · <span id="todayLabel">12월 9일 수요일</span></p>
           <p class="dose-status" id="doseStatus" aria-live="polite">아직 안 먹었어요</p>
+          <p class="dose-dose" id="doseMeta">1mg · 1알</p>
         </div>
         <div class="dose-pill" id="dosePill" aria-hidden="true">
           <span></span>
@@ -76,7 +77,7 @@
     <section class="card stock-card" aria-label="남은 약">
       <div class="stock-head">
         <div>
-          <p class="card-kicker">남은 약</p>
+          <p class="card-kicker">남은 약 <span class="kicker-tag" id="stockMedName">탈모약</span></p>
           <p class="stock-num"><span id="stockNum">—</span><span class="stock-unit" id="stockUnit">알</span></p>
         </div>
         <button type="button" class="soft-btn" id="refillBtn">약 채우기</button>
@@ -89,6 +90,33 @@
         <span class="alert-icon" aria-hidden="true">⚠️</span>
         <span id="stockAlertTxt">처방전 받을 때가 다가와요</span>
       </div>
+    </section>
+
+    <!-- ── 오늘 먹은 약 ───────────────────────── -->
+    <section class="card today-card" aria-label="오늘 먹은 약">
+      <div class="today-head">
+        <div>
+          <p class="card-kicker">오늘 먹은 약</p>
+          <p class="today-sum" id="todaySum">아직 기록이 없어요</p>
+        </div>
+        <button type="button" class="soft-btn ghost-soft" id="todayAddBtn">＋ 기록</button>
+      </div>
+      <div class="log-list" id="todayLogList"></div>
+      <div class="day-total" id="todayTotals" hidden></div>
+      <p class="today-note" id="todayNote">누르면 그 기록의 시각·용량·수량을 고칠 수 있어요</p>
+    </section>
+
+    <!-- ── 내 약 ───────────────────────── -->
+    <section class="card meds-card" aria-label="내 약">
+      <div class="meds-head">
+        <div>
+          <p class="card-kicker">내 약</p>
+          <p class="meds-sub" id="medsSub">먹는 약마다 용량을 적어 두세요</p>
+        </div>
+        <button type="button" class="soft-btn" id="addMedBtn">＋ 약 추가</button>
+      </div>
+      <div class="med-list" id="medList"></div>
+      <p class="meds-foot">약 이름을 누르면 용량·수량·메모를 고칠 수 있어요</p>
     </section>
 
     <!-- ── 통계 ───────────────────────── -->
@@ -122,7 +150,11 @@
         <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
       </div>
       <div class="cal-grid" id="calGrid" role="group" aria-label="월별 복용 달력"></div>
-      <p class="cal-hint">날짜를 누르면 그날 복용 기록을 켜고 끌 수 있어요</p>
+      <div class="cal-legend">
+        <span class="lg lg-hair">탈모약</span>
+        <span class="lg lg-other">다른 약</span>
+      </div>
+      <p class="cal-hint">날짜를 누르면 그날 먹은 약을 모두 확인하고 고칠 수 있어요</p>
     </section>
 
     <!-- ── 아이폰 알림 팁 ───────────────────────── -->
@@ -156,7 +188,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v1 · 탈모약 전용</p>
+    <p class="foot-ver">약쏘옥 v2 · 탈모약 + 다른 약</p>
   </footer>
 </div>
 
@@ -170,12 +202,12 @@
       <button type="button" class="sheet-text strong" id="stockSave">저장</button>
     </div>
     <div class="sheet-body">
-      <p class="sheet-desc">지금 남은 알 수를 맞춰 주세요.<br>처방을 새로 받았으면 아래 버튼으로 더하면 돼요.</p>
+      <p class="sheet-desc" id="stockDesc">지금 남은 알 수를 맞춰 주세요.<br>처방을 새로 받았으면 아래 버튼으로 더하면 돼요.</p>
 
       <label class="field-label" for="stockInput">남은 약</label>
       <div class="stock-input-row">
         <input id="stockInput" class="input stock-input" type="number" inputmode="numeric" min="0" max="9999" step="1" value="0" autocomplete="off">
-        <span class="stock-input-unit">알</span>
+        <span class="stock-input-unit" id="stockInputUnit">알</span>
       </div>
 
       <div class="quick-add" role="group" aria-label="처방받은 알 수 더하기">
@@ -187,7 +219,145 @@
 
       <div class="refill-log" id="refillLog" hidden></div>
 
-      <p class="sheet-foot-note">먹은 기록을 취소하면 남은 약이 1알 다시 늘어나요.</p>
+      <p class="sheet-foot-note">먹은 기록을 취소하면 남은 약이 다시 늘어나요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ── 약 추가·수정 시트 ───────────────────────── -->
+<div class="overlay" id="medWrap" hidden>
+  <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="medTitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <button type="button" class="sheet-text" id="medClose">닫기</button>
+      <h2 class="sheet-title" id="medTitle">약 추가</h2>
+      <button type="button" class="sheet-text strong" id="medSave">저장</button>
+    </div>
+    <div class="sheet-body">
+      <p class="field-label" id="medPresetLabel">빠른 선택</p>
+      <div class="chip-row" id="medPresets" role="group" aria-label="약 빠른 선택"></div>
+
+      <label class="field-label" for="medName">약 이름</label>
+      <input id="medName" class="input" type="text" maxlength="30" placeholder="타이레놀 500mg" autocomplete="off" enterkeyhint="done">
+
+      <p class="field-label" id="medKindLabel">어떻게 먹나요?</p>
+      <div class="seg" id="medKind" role="group" aria-labelledby="medKindLabel">
+        <button type="button" class="seg-btn" data-kind="daily">매일 먹는 약</button>
+        <button type="button" class="seg-btn" data-kind="occasional">어쩌다 먹는 약</button>
+      </div>
+
+      <label class="field-label" for="medDose">1회 용량</label>
+      <input id="medDose" class="input" type="text" maxlength="20" placeholder="500mg" autocomplete="off" enterkeyhint="done">
+      <div class="chip-row tight" id="medDosePresets" role="group" aria-label="용량 빠른 선택">
+        <button type="button" class="chip" data-dose="500mg">500mg</button>
+        <button type="button" class="chip" data-dose="650mg">650mg</button>
+        <button type="button" class="chip" data-dose="200mg">200mg</button>
+        <button type="button" class="chip" data-dose="1mg">1mg</button>
+      </div>
+
+      <p class="field-label" id="medQtyLabel">1회 수량</p>
+      <div class="qty-row">
+        <div class="stepper" role="group" aria-labelledby="medQtyLabel">
+          <button type="button" class="step-btn" id="medQtyMinus" aria-label="수량 줄이기">−</button>
+          <input id="medQty" class="input qty-input" type="number" inputmode="decimal" min="0.5" max="99" step="0.5" value="1" autocomplete="off" aria-label="1회 수량">
+          <button type="button" class="step-btn" id="medQtyPlus" aria-label="수량 늘리기">＋</button>
+        </div>
+        <select id="medUnit" class="input unit-select" aria-label="단위">
+          <option value="알">알</option>
+          <option value="정">정</option>
+          <option value="포">포</option>
+          <option value="ml">ml</option>
+        </select>
+      </div>
+
+      <div id="medStockBox">
+        <label class="field-label" for="medStockInput">남은 약 <span class="label-note">(매일 먹는 약만)</span></label>
+        <div class="stock-input-row">
+          <input id="medStockInput" class="input stock-input small" type="number" inputmode="numeric" min="0" max="9999" step="1" placeholder="예: 60" autocomplete="off">
+          <span class="stock-input-unit" id="medStockUnit">알</span>
+        </div>
+        <button type="button" class="link-btn med-refill" id="medStockRefill" hidden>＋ 약 채우기 (리필 기록 남기기)</button>
+      </div>
+
+      <label class="field-label" for="medMemo">메모 <span class="label-note">(선택)</span></label>
+      <input id="medMemo" class="input" type="text" maxlength="40" placeholder="두통 심할 때" autocomplete="off" enterkeyhint="done">
+
+      <p class="sheet-foot-note" id="medHint">용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.</p>
+      <button type="button" class="btn ghost danger-text" id="medDelete" hidden>이 약 지우기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── 복용 기록 시트 ───────────────────────── -->
+<div class="overlay" id="logWrap" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <button type="button" class="sheet-text" id="logClose">닫기</button>
+      <h2 class="sheet-title" id="logTitle">복용 기록</h2>
+      <button type="button" class="sheet-text strong" id="logSave">저장</button>
+    </div>
+    <div class="sheet-body">
+      <div class="log-head">
+        <p class="log-head-name" id="logMedName">타이레놀 500mg</p>
+        <p class="log-head-sub" id="logMedSub">어쩌다 먹는 약 · 하루 4,000mg 넘지 않게</p>
+      </div>
+
+      <div class="field-grid">
+        <div>
+          <label class="field-label" for="logDate">날짜</label>
+          <input id="logDate" class="input" type="date" autocomplete="off">
+        </div>
+        <div>
+          <label class="field-label" for="logTime">먹은 시각</label>
+          <input id="logTime" class="input" type="time" autocomplete="off">
+        </div>
+      </div>
+
+      <label class="field-label" for="logDose">이번에 먹은 용량</label>
+      <input id="logDose" class="input" type="text" maxlength="20" placeholder="500mg" autocomplete="off" enterkeyhint="done">
+      <div class="chip-row tight" id="logDosePresets" role="group" aria-label="용량 빠른 선택"></div>
+
+      <p class="field-label" id="logQtyLabel">이번에 먹은 수량</p>
+      <div class="qty-row">
+        <div class="stepper" role="group" aria-labelledby="logQtyLabel">
+          <button type="button" class="step-btn" id="logQtyMinus" aria-label="수량 줄이기">−</button>
+          <input id="logQty" class="input qty-input" type="number" inputmode="decimal" min="0.5" max="99" step="0.5" value="1" autocomplete="off" aria-label="이번에 먹은 수량">
+          <button type="button" class="step-btn" id="logQtyPlus" aria-label="수량 늘리기">＋</button>
+        </div>
+        <span class="qty-unit" id="logUnit">알</span>
+      </div>
+
+      <label class="field-label" for="logMemo">메모 <span class="label-note">(선택)</span></label>
+      <input id="logMemo" class="input" type="text" maxlength="40" placeholder="두통" autocomplete="off" enterkeyhint="done">
+
+      <p class="log-warn" id="logWarn" hidden></p>
+      <div class="backup-actions">
+        <button type="button" class="btn ghost" id="logNow">지금 시각으로 맞추기</button>
+        <button type="button" class="btn ghost danger-text" id="logDelete" hidden>이 기록 지우기</button>
+      </div>
+      <p class="sheet-foot-note" id="logHint">먹은 양을 적어 두면 다음에 먹기 전에 확인할 수 있어요.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ── 하루 상세 시트 ───────────────────────── -->
+<div class="overlay" id="dayWrap" hidden>
+  <div class="sheet sheet-tall" role="dialog" aria-modal="true" aria-labelledby="dayTitle">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <button type="button" class="sheet-text" id="dayClose">닫기</button>
+      <h2 class="sheet-title" id="dayTitle">12월 9일 수요일</h2>
+      <span class="sheet-text ghosted" aria-hidden="true">&nbsp;</span>
+    </div>
+    <div class="sheet-body">
+      <p class="day-sub" id="daySub">기록 없음</p>
+      <div class="day-med" id="dayHair"></div>
+      <p class="day-label">이 날 먹은 다른 약</p>
+      <div class="log-list day" id="dayLogList"></div>
+      <p class="day-label">기록 추가</p>
+      <div class="chip-row" id="dayMedChips" role="group" aria-label="약을 골라 이 날 기록 추가"></div>
+      <p class="sheet-foot-note">지난 날 기록도 여기서 그대로 고칠 수 있어요.</p>
     </div>
   </div>
 </div>
@@ -249,6 +419,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=1"></script>
+<script src="./app.js?v=2"></script>
 </body>
 </html>

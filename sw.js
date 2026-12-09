@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v1)
+/* 약쏘옥 · 오프라인 캐시 (v2)
  *  - HTML·코드: 네트워크 우선 → 오프라인일 때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v1';
-const VERSION = '1';
+const CACHE = 'yak-ssook-v2';
+const VERSION = '2';
 const ASSETS = [
   './',
   './index.html',
