@@ -852,6 +852,7 @@ def main():
               text(tpage, "#winLogList"))
         check("용량 확인 켠 약 없음 요약", "용량 확인 켠 약만" in text(tpage, "#winSum"), text(tpage, "#winSum"))
         check("용량 확인 켠 약 없으면 합계 숨김", tpage.locator("#winTotals").is_hidden())
+        tpage.wait_for_timeout(420)
         tpage.screenshot(path=os.path.join(OUT, "24_v22_no_track_390.png"))
 
         def seed2(state_obj):
@@ -911,6 +912,7 @@ def main():
         check("오늘 목록엔 끈 약도 시각과 함께",
               tpage.locator("#todayLogList .log-row").count() == 4 and "오후 12:00" in text(tpage, "#todayLogList") and "감기약" in text(tpage, "#todayLogList"),
               text(tpage, "#todayLogList").replace("\n", " | "))
+        tpage.wait_for_timeout(420)
         tpage.screenshot(path=os.path.join(OUT, "25_v22_track_only_390.png"))
 
         # 타이레놀 「용량 확인」 끄기
@@ -969,6 +971,7 @@ def main():
         tpage.clock.run_for(200)
         check("감기약 용량 확인 켜짐(바 전체가 눌림)", tpage.get_attribute("#medTrack", "aria-checked") == "true", tpage.get_attribute("#medTrack", "aria-checked"))
         check("켜면 안내 문구(한도 없이 합계만)", "최근 24시간 합계를 세고" in text(tpage, "#medTrackInfo"), text(tpage, "#medTrackInfo"))
+        tpage.wait_for_timeout(420)
         tpage.screenshot(path=os.path.join(OUT, "26_v22_track_on_sheet_390.png"))
         tpage.click("#medSave")
         tpage.clock.run_for(350)
@@ -976,6 +979,7 @@ def main():
         check("켜면 24시간 목록에 감기약", "감기약" in text(tpage, "#winLogList"), text(tpage, "#winLogList").replace("\n", " | "))
         check("켜면 24시간 합계에 감기약", "감기약 · 최근 24시간 1번" in text(tpage, "#winTotals"), text(tpage, "#winTotals").replace("\n", " | "))
         check("켜도 타이레놀은 여전히 빠짐", "타이레놀" not in text(tpage, "#winTotals"), text(tpage, "#winTotals").replace("\n", " | "))
+        tpage.wait_for_timeout(420)
         tpage.screenshot(path=os.path.join(OUT, "27_v22_cold_on_390.png"))
 
         # 켠 약의 기록 시트 — 합계·경고 다시 보임
