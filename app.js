@@ -1,4 +1,4 @@
-/* 약쏘옥 v2.2 · 탈모약 + 다른 약 복용 기록
+/* 약쏘옥 v2.3 · 탈모약 + 다른 약 복용 기록
  * - 모든 기록은 이 브라우저의 localStorage('yak-ssook.v1' 키 · 스키마 v2)에만 저장한다.
  * - 키 이름은 v1 그대로 두어, 이미 저장된 탈모약 기록을 옮기지 않고 그대로 읽는다.
  * - 개인정보·실명 없음. 외부 전송 없음.
@@ -7,6 +7,9 @@
  * - v2.2: 약마다 「용량 확인」 토글(trackDose)을 두어, 켠 약만 24시간 합산·리셋 계산에 넣는다.
  *   복용 기록 시트의 먹은 시각은 큰 표시 + 빠른 칩(지금/30분 전/1시간 전/2시간 전) + ±10분으로
  *   아이폰 사파리에서도 확실히 고를 수 있게 했다.
+ * - v2.3: 「약 추가」 시트에 「첫 복용도 바로 기록」 토글을 두어, 새 약을 담으면서 먹은 시각까지
+ *   한 번에 남긴다(어쩌다 약 프리셋은 기본 켜짐). 저장 시 약과 복용 기록 1건이 함께 저장되고,
+ *   매일 먹는 약은 남은 약이 1회 수량만큼 줄어들며 「용량 확인」 약은 최근 24시간 카드에 바로 올라간다.
  */
 (() => {
   'use strict';
@@ -108,6 +111,18 @@
     medTrackBar: $('medTrackBar'),
     medTrackInfo: $('medTrackInfo'),
     medDoseZone: $('medDoseZone'),
+    medFirstBox: $('medFirstBox'),
+    medFirstBar: $('medFirstBar'),
+    medFirst: $('medFirst'),
+    medFirstSub: $('medFirstSub'),
+    medFirstTime: $('medFirstTime'),
+    medFirstDate: $('medFirstDate'),
+    medFirstInput: $('medFirstInput'),
+    medFirstBig: $('medFirstBig'),
+    medFirstChips: $('medFirstChips'),
+    medFirstMinus10: $('medFirstMinus10'),
+    medFirstPlus10: $('medFirstPlus10'),
+    medFirstPreview: $('medFirstPreview'),
     medLogNote: $('medLogNote'),
     medDosePresets: $('medDosePresets'),
     medQty: $('medQty'),
@@ -1438,7 +1453,7 @@
   }
 
   /* ── 약 추가·수정 ───────────────────────── */
-  let medForm = { id: null, maxDayMg: null, minGapH: null, trackDose: false, noStock: false };
+  let medForm = { id: null, maxDayMg: null, minGapH: null, trackDose: false, noStock: false, first: false };
 
   function renderPresetChips() {
     const frag = document.createDocumentFragment();
@@ -1472,6 +1487,7 @@
     });
     el.medStockBox.hidden = medForm.noStock || kind !== 'daily';
     el.medStockRefill.hidden = medForm.noStock || !medForm.id || kind !== 'daily';
+    renderFirstPreview();
   }
 
   function currentMedKind() {
@@ -1504,6 +1520,95 @@
       : '최근 24시간 합계를 세고, 마지막 복용에서 24시간이 지나면 저절로 빼 드려요';
   }
 
+  /* ── 「첫 복용도 바로 기록」 (약 추가 시트) ─────────────────
+   * 새 약을 담으면서 먹은 시각까지 한 번에 남긴다. 약만 미리 담고 싶으면 토글을 끄면 된다.
+   */
+  function firstDateValue() {
+    return DATE_RE.test(el.medFirstDate.value) ? el.medFirstDate.value : todayISO();
+  }
+
+  function renderFirstPreview() {
+    if (!medForm.first) {
+      el.medFirstPreview.textContent = '';
+      return;
+    }
+    const date = firstDateValue();
+    const at = TIME_RE.test(el.medFirstInput.value) ? el.medFirstInput.value : '';
+    const dose = str(el.medDose.value, 20);
+    const qty = readQtyInput(el.medQty);
+    const unit = UNITS.indexOf(el.medUnit.value) !== -1 ? el.medUnit.value : '알';
+    const bits = [`저장하면 ${fmtMD(date)}${at ? ` ${fmtTime(at)}` : ''} · ${dose || '용량 미입력'} ${fmtQty(qty, unit)} 기록`];
+
+    /* 매일 먹는 약이면 저장할 때 남은 약이 1회 수량만큼 줄어드는 것도 미리 보여 준다 */
+    const stockRaw = String(el.medStockInput.value || '').trim();
+    if (currentMedKind() === 'daily' && stockRaw !== '' && isFinite(Number(stockRaw))) {
+      const start = clamp(Math.round(Number(stockRaw)), 0, MAX_STOCK);
+      const u = unit === 'ml' ? 'ml' : '알';
+      bits.push(`남은 약 ${start}${u} → ${Math.max(0, start - pillsFor(qty))}${u}`);
+    }
+    el.medFirstPreview.textContent = bits.join(' · ');
+  }
+
+  function syncFirstTime() {
+    const at = el.medFirstInput.value;
+    el.medFirstBig.textContent = TIME_RE.test(at) ? fmtTime(at) : '시각 없음';
+    const date = firstDateValue();
+    const hm = TIME_RE.test(at) ? at.split(':').map(Number) : null;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    el.medFirstChips.querySelectorAll('.chip').forEach((b) => {
+      const back = Number(b.dataset.min) || 0;
+      const on = Boolean(hm) && date === todayISO() && nowMin - (hm[0] * 60 + hm[1]) === back;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    renderFirstPreview();
+  }
+
+  function setFirstTime(dateKey, at) {
+    el.medFirstDate.value = DATE_RE.test(dateKey || '') ? dateKey : todayISO();
+    el.medFirstInput.value = TIME_RE.test(at || '') ? at : '';
+    syncFirstTime();
+  }
+
+  function setFirst(on) {
+    medForm.first = Boolean(on);
+    el.medFirst.classList.toggle('on', medForm.first);
+    el.medFirst.setAttribute('aria-checked', medForm.first ? 'true' : 'false');
+    el.medFirstBar.classList.toggle('on', medForm.first);
+    el.medFirstTime.hidden = !medForm.first;
+    el.medFirstSub.textContent = medForm.first
+      ? '저장할 때 먹은 시각까지 함께 기록해요 · 약만 담으려면 꺼 두세요'
+      : '지금 먹었으면 켜서 먹은 시각까지 함께 저장해요';
+    if (medForm.first) {
+      syncFirstTime();
+      /* 펼친 시각 칸이 화면 밖이면 시트 안에서만 부드럽게 보이게 (본문 스크롤은 잠겨 있음) */
+      requestAnimationFrame(() => {
+        try { el.medFirstTime.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (_) { /* ignore */ }
+      });
+    } else {
+      el.medFirstPreview.textContent = '';
+    }
+  }
+
+  /* '지금'·'30분 전' — 시각과 날짜를 함께 맞춘다(자정을 넘기면 어제) */
+  function firstQuickTime(min) {
+    const d = new Date(Date.now() - min * 60000);
+    setFirstTime(iso(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  }
+
+  function nudgeFirstTime(deltaMin) {
+    const date = firstDateValue();
+    const at = TIME_RE.test(el.medFirstInput.value) ? el.medFirstInput.value : nowHM();
+    const base = recTime(date, at) || new Date();
+    const d = new Date(base.getTime() + deltaMin * 60000);
+    if (iso(d) > todayISO()) {
+      showToast('지금보다 뒤 시각으로는 적을 수 없어요');
+      return;
+    }
+    setFirstTime(iso(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
+  }
+
   function openMedSheet(medId) {
     const existing = medId ? state.meds[medId] : null;
     const isHair = medId === HAIR;
@@ -1512,11 +1617,13 @@
       maxDayMg: existing && existing.maxDayMg != null ? existing.maxDayMg : null,
       minGapH: existing && existing.minGapH != null ? existing.minGapH : null,
       trackDose: Boolean(existing && existing.trackDose),
-      noStock: isHair
+      noStock: isHair,
+      first: false
     };
 
     if (existing) {
       el.medTitle.textContent = isHair ? '기본 약 설정' : '약 수정';
+      el.medFirstBox.hidden = true;
       el.medName.value = existing.name;
       el.medDose.value = existing.dose || '';
       el.medQty.value = fmtQtyNum(existing.qty);
@@ -1534,6 +1641,7 @@
         : '용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.';
     } else {
       el.medTitle.textContent = '약 추가';
+      el.medFirstBox.hidden = false;
       el.medName.value = '';
       el.medDose.value = '';
       el.medQty.value = '1';
@@ -1542,13 +1650,16 @@
       el.medStockInput.value = '';
       setMedKind('occasional');
       setTrack(false);
+      setFirst(false);
+      setFirstTime(todayISO(), nowHM());
       el.medDelete.hidden = true;
       el.medStockRefill.hidden = true;
       el.medLogNote.hidden = true;
-      el.medHint.textContent = '용량을 적어 두면 오늘 얼마나 먹었는지 자동으로 세어 드려요.';
+      el.medHint.textContent = '지금 먹는 약이면 「첫 복용도 바로 기록」을 켜 두세요. 저장할 때 먹은 시각까지 한 번에 남겨요.';
     }
     el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
     renderPresetChips();
+    el.medFirstDate.max = todayISO();
     openOverlay(el.medWrap, existing ? null : el.medName);
   }
 
@@ -1558,6 +1669,7 @@
       medForm.maxDayMg = null;
       medForm.minGapH = null;
       setTrack(false);
+      if (!medForm.id) setFirst(false);
       el.medName.focus();
       return;
     }
@@ -1571,6 +1683,8 @@
     medForm.minGapH = preset.minGapH || null;
     setMedKind(preset.kind || 'occasional');
     setTrack(preset.trackDose !== false);
+    /* 지금 먹을 때 자주 찾는 프리셋은 첫 복용 기록까지 바로 열어 둔다 */
+    if (!medForm.id) setFirst(true);
   }
 
   function saveMedSheet() {
@@ -1593,6 +1707,20 @@
     };
     if (medForm.maxDayMg) data.maxDayMg = medForm.maxDayMg;
     if (medForm.minGapH) data.minGapH = medForm.minGapH;
+
+    /* 새 약 + 「첫 복용도 바로 기록」 → 약과 복용 기록 1건을 함께 저장 */
+    let firstWhen = null;
+    if (!medForm.id && medForm.first) {
+      const date = firstDateValue();
+      if (date > todayISO()) {
+        showToast('아직 오지 않은 날이에요');
+        el.medFirstDate.focus();
+        return;
+      }
+      firstWhen = { d: date, at: TIME_RE.test(el.medFirstInput.value) ? el.medFirstInput.value : null };
+    }
+    const editing = Boolean(medForm.id);
+    let firstSaved = null;
 
     if (medForm.id) {
       const med = state.meds[medForm.id];
@@ -1626,12 +1754,35 @@
           if (med.stock > 0) med.refills = [{ at: todayISO(), amount: med.stock, total: med.stock }];
         }
       }
+      if (firstWhen) {
+        const rec = addLog(med, { d: firstWhen.d, at: firstWhen.at, dose: data.dose, qty: data.qty, unit: data.unit, memo: '' });
+        firstSaved = { medId: med.id, logId: rec.id };
+      }
     }
 
     save();
     renderAll();
     closeOverlay(el.medWrap);
-    showToast(medForm.id ? `${name} 설정을 저장했어요` : `${name}을(를) 내 약에 담았어요`);
+    if (firstSaved && firstWhen) {
+      const med = state.meds[firstSaved.medId];
+      const left = med ? getStock(med) : null;
+      const when = `${fmtMD(firstWhen.d)}${firstWhen.at ? ` ${fmtTime(firstWhen.at)}` : ''}`;
+      const leftTxt = typeof left === 'number' ? ` · 남은 약 ${left}${unitLabel(med)}` : '';
+      showToast(`${name} 추가 · ${when} 복용도 기록했어요${leftTxt}`, {
+        action: {
+          label: '기록 취소',
+          run: () => {
+            const m = state.meds[firstSaved.medId];
+            if (!m) return;
+            removeLog(m, firstSaved.logId);
+            renderAll();
+            showToast('첫 복용 기록을 지웠어요');
+          }
+        }
+      });
+      return;
+    }
+    showToast(editing ? `${name} 설정을 저장했어요` : `${name}을(를) 내 약에 담았어요`);
   }
 
   async function deleteMed() {
@@ -2327,11 +2478,33 @@
   });
   el.medUnit.addEventListener('change', () => {
     el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
+    renderFirstPreview();
   });
   el.medTrack.addEventListener('click', () => setTrack(!medForm.trackDose));
   el.medTrackBar.addEventListener('click', (e) => {
     if (e.target.closest('#medTrack')) return;
     setTrack(!medForm.trackDose);
+  });
+
+  /* 「첫 복용도 바로 기록」 */
+  el.medFirst.addEventListener('click', () => setFirst(!medForm.first));
+  el.medFirstBar.addEventListener('click', (e) => {
+    if (e.target.closest('#medFirst')) return;
+    setFirst(!medForm.first);
+  });
+  el.medFirstChips.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-min]');
+    if (!chip) return;
+    firstQuickTime(Number(chip.dataset.min) || 0);
+  });
+  el.medFirstMinus10.addEventListener('click', () => nudgeFirstTime(-10));
+  el.medFirstPlus10.addEventListener('click', () => nudgeFirstTime(10));
+  ['input', 'change'].forEach((evt) => {
+    el.medFirstInput.addEventListener(evt, syncFirstTime);
+    el.medFirstDate.addEventListener(evt, syncFirstTime);
+    el.medDose.addEventListener(evt, renderFirstPreview);
+    el.medQty.addEventListener(evt, renderFirstPreview);
+    el.medStockInput.addEventListener(evt, renderFirstPreview);
   });
   el.medQtyMinus.addEventListener('click', () => {
     el.medQty.value = fmtQtyNum(clamp(readQtyInput(el.medQty) - 0.5, 0.5, 99));

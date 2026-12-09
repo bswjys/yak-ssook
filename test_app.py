@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.2 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 24시간 합산)
+"""약쏘옥 v2.3 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 + 첫 복용 기록)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v4
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v5
   · 탈모약 원터치: 복용 완료(시각·용량) → 남은 약 차감 → 오늘 기록 취소
   · 남은 약: 미설정 → 90알 → 1알 차감 → 7알 이하 배지 → 0알 경고
   · 약 추가: 프리셋(타이레놀 500mg)·직접 입력, 어쩌다/매일 구분, 용량·수량·단위·메모 수정
+  · 첫 복용도 바로 기록(v2.3): 「약 추가」 시트 안에서 시각 칸·빠른 칩·±10분, 저장 시 약+기록 1건,
+    매일 약 재고 차감, 「용량 확인」 약의 24시간 카드 즉시 반영, 끄면 약만 저장, 수정 시트에서는 숨김
   · 「용량 확인」 토글 바: 프리셋 기본 ON(타이레놀·이부프로펜)·탈모약/감기약 기본 OFF,
     켜고 끄면 24시간 합산·리셋 카드 포함/제외, 내 약 「용량」 배지, 예전 데이터 자동 추정
   · 먹은 시각: 큰 표시 + 빠른 칩(지금·30분 전·1시간 전·2시간 전) + ±10분(자정 넘김 포함)
@@ -138,8 +140,8 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v4", any(str(k).endswith("v4") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v4", "app.js?v=4" in page.content() and "styles.css?v=4" in page.content())
+        check("서비스워커 캐시 v5", any(str(k).endswith("v5") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v5", "app.js?v=5" in page.content() and "styles.css?v=5" in page.content())
 
         # ── 첫 화면 ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -264,6 +266,13 @@ def main():
         check("용량 확인 켜면 1회 용량칸 강조", "is-track" in (page.get_attribute("#medDoseZone", "class") or ""))
         check("용량 확인 안내에 하루 한도·간격", "4,000mg" in text(page, "#medTrackInfo") and "4시간" in text(page, "#medTrackInfo"), text(page, "#medTrackInfo"))
         check("토글 바 문구", "용량 확인" in text(page, "#medTrackBar") and "24시간" in text(page, "#medTrackBar"), text(page, "#medTrackBar").replace("\n", " | "))
+        check("프리셋 → 「첫 복용도 바로 기록」 기본 ON", page.get_attribute("#medFirst", "aria-checked") == "true", page.get_attribute("#medFirst", "aria-checked"))
+        check("프리셋 → 먹은 시각 칸 펼침", page.locator("#medFirstTime").is_visible())
+        page.click("#medFirst")
+        page.wait_for_timeout(180)
+        check("첫 복용 기록 끄면 시각 칸 숨김", page.locator("#medFirstTime").is_hidden())
+        check("첫 복용 기록 끄면 저장에 기록 없음(약만 담기)", page.get_attribute("#medFirst", "aria-checked") == "false",
+              page.get_attribute("#medFirst", "aria-checked"))
         shot(page, "05_med_sheet_390.png")
         page.click("#medSave")
         page.wait_for_timeout(400)
@@ -992,6 +1001,173 @@ def main():
         tpage.clock.run_for(300)
         check("콘솔 에러 0건(v2.2)", len(terrors) == 0, terrors[:3])
         tctx.close()
+
+        # ── v2.3 「약 추가」에서 첫 복용까지 한 번에 (시계 고정: 2026-12-09 15:00 KST) ──
+        fctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        fpage = fctx.new_page()
+        fpage.set_default_timeout(8000)
+        fpage.clock.install(time=datetime.datetime(2026, 12, 9, 15, 0, 0, tzinfo=KST))
+        ferrors = []
+        fpage.on("console", lambda m: ferrors.append("console: " + m.text) if m.type == "error" else None)
+        fpage.on("pageerror", lambda e: ferrors.append("pageerror: " + str(e)))
+        fpage.goto(base)
+        fpage.clock.run_for(500)
+
+        fpage.click("#addMedBtn")
+        fpage.clock.run_for(320)
+        check("v2.3 약 추가 시트에 첫 복용 칸", fpage.locator("#medFirstBox").is_visible())
+        check("v2.3 첫 복용 칸 이름", text(fpage, "#medFirstBar").startswith("첫 복용도 바로 기록"),
+              text(fpage, "#medFirstBar").replace("\n", " | "))
+        check("v2.3 직접 입력은 기본 OFF", fpage.get_attribute("#medFirst", "aria-checked") == "false",
+              fpage.get_attribute("#medFirst", "aria-checked"))
+        check("v2.3 끈 상태에서는 시각 칸 숨김", fpage.locator("#medFirstTime").is_hidden())
+        check("v2.3 끈 상태 안내 문구", "지금 먹었으면 켜서" in text(fpage, "#medFirstSub"), text(fpage, "#medFirstSub"))
+
+        fpage.fill("#medName", "마그네슘")
+        fpage.fill("#medDose", "400mg")
+        fpage.click("#medTrack")
+        fpage.clock.run_for(200)
+        fpage.click("#medFirstBar")  # 스위치가 아니라 바를 눌러도 켜진다
+        fpage.clock.run_for(250)
+        check("v2.3 바를 누르면 켜짐", fpage.get_attribute("#medFirst", "aria-checked") == "true",
+              fpage.get_attribute("#medFirst", "aria-checked"))
+        check("v2.3 켜면 먹은 시각 칸 펼침", fpage.locator("#medFirstTime").is_visible())
+        check("v2.3 큰 시각 표시 오후 3:00", text(fpage, "#medFirstBig") == "오후 3:00", text(fpage, "#medFirstBig"))
+        check("v2.3 시각 기본값 지금", fpage.input_value("#medFirstInput") == "15:00", fpage.input_value("#medFirstInput"))
+        check("v2.3 날짜 기본값 오늘", fpage.input_value("#medFirstDate") == "2026-12-09", fpage.input_value("#medFirstDate"))
+        check("v2.3 빠른 칩 4개",
+              fpage.locator("#medFirstChips .chip").all_inner_texts() == ["지금", "30분 전", "1시간 전", "2시간 전"],
+              fpage.locator("#medFirstChips .chip").all_inner_texts())
+        check("v2.3 「지금」 칩 선택 표시", "on" in (fpage.get_attribute("#medFirstChips [data-min='0']", "class") or ""))
+        ft_h = fpage.evaluate("document.getElementById('medFirstInput').getBoundingClientRect().height")
+        ft_f = fpage.evaluate("parseFloat(getComputedStyle(document.getElementById('medFirstInput')).fontSize)")
+        ft_w = fpage.evaluate("document.getElementById('medFirstInput').getBoundingClientRect().width")
+        check("v2.3 시각 입력칸 48px·16px 이상·가로 꽉 참", ft_h >= 48 and ft_f >= 16 and ft_w >= 280, f"{ft_h}/{ft_f}/{ft_w}")
+        check("v2.3 시각 조절 버튼", text(fpage, "#medFirstMinus10") == "−10분" and text(fpage, "#medFirstPlus10") == "＋10분")
+
+        fpage.click("#medFirstChips [data-min='60']")
+        fpage.clock.run_for(200)
+        check("v2.3 「1시간 전」 → 14:00", fpage.input_value("#medFirstInput") == "14:00",
+              fpage.input_value("#medFirstInput"))
+        check("v2.3 「1시간 전」 큰 표시 오후 2:00", text(fpage, "#medFirstBig") == "오후 2:00", text(fpage, "#medFirstBig"))
+        check("v2.3 미리보기에 날짜·시각·용량",
+              "12월 9일 오후 2:00" in text(fpage, "#medFirstPreview") and "400mg" in text(fpage, "#medFirstPreview"),
+              text(fpage, "#medFirstPreview"))
+        fpage.click("#medFirstMinus10")
+        fpage.clock.run_for(180)
+        check("v2.3 −10분 → 13:50", fpage.input_value("#medFirstInput") == "13:50",
+              fpage.input_value("#medFirstInput"))
+        fpage.click("#medFirstPlus10")
+        fpage.click("#medFirstPlus10")
+        fpage.clock.run_for(180)
+        check("v2.3 ＋10분 두 번 → 14:10", fpage.input_value("#medFirstInput") == "14:10",
+              fpage.input_value("#medFirstInput"))
+        check("v2.3 조절하면 칩 선택 해제",
+              "on" not in (fpage.get_attribute("#medFirstChips [data-min='60']", "class") or ""))
+        fpage.locator("#medFirstBox").scroll_into_view_if_needed()
+        fpage.clock.run_for(200)
+        shot(fpage, "28_v23_med_add_first_390.png")
+
+        fpage.click("#medSave")
+        fpage.clock.run_for(450)
+        check("v2.3 저장 후 약 추가 시트 닫힘", fpage.locator("#medWrap").is_hidden())
+        mag = med_id(fpage, "마그네슘")
+        check("v2.3 약과 복용 기록을 한 번에 저장", bool(mag), mag)
+        flogs = store(fpage)["logs"].get(mag, [])
+        check("v2.3 첫 복용 기록 1건", len(flogs) == 1, flogs)
+        check("v2.3 기록 날짜·시각 그대로", len(flogs) == 1 and flogs[0]["d"] == "2026-12-09" and flogs[0]["at"] == "14:10",
+              flogs[0] if flogs else None)
+        check("v2.3 기록 용량·수량", bool(flogs) and flogs[0]["dose"] == "400mg" and flogs[0]["qty"] == 1,
+              flogs[0] if flogs else None)
+        check("v2.3 저장 토스트에 복용 안내", "복용도 기록" in text(fpage, "#toast"), text(fpage, "#toast"))
+        check("v2.3 토스트에 되돌리기(기록 취소)", text(fpage, "#toastAction") == "기록 취소", text(fpage, "#toastAction"))
+        check("v2.3 오늘 먹은 약에 바로 반영",
+              "마그네슘" in text(fpage, "#todayLogList") and "오후 2:10" in text(fpage, "#todayLogList"),
+              text(fpage, "#todayLogList").replace("\n", " | "))
+        check("v2.3 최근 24시간 카드에 바로 반영", "마그네슘 · 최근 24시간 1번 400mg" in text(fpage, "#winTotals"),
+              text(fpage, "#winTotals").replace("\n", " | "))
+        check("v2.3 내 약에도 최근 24시간 합계", "최근 24시간 1번 400mg" in text(fpage, "#medList"),
+              text(fpage, "#medList").replace("\n", " | "))
+        shot(fpage, "29_v23_first_log_home_390.png")
+
+        # 매일 먹는 약 + 재고 → 첫 복용 저장 시 1알 차감되고 미리보기에도 보임
+        fpage.click("#addMedBtn")
+        fpage.clock.run_for(320)
+        fpage.fill("#medName", "오메가3")
+        fpage.fill("#medDose", "1000mg")
+        fpage.click(".seg-btn[data-kind='daily']")
+        fpage.clock.run_for(200)
+        fpage.fill("#medStockInput", "60")
+        fpage.click("#medFirst")
+        fpage.clock.run_for(250)
+        check("v2.3 매일 약 미리보기에 재고 차감", "60알 → 59알" in text(fpage, "#medFirstPreview"),
+              text(fpage, "#medFirstPreview"))
+        fpage.click("#medFirstChips [data-min='0']")
+        fpage.click("#medSave")
+        fpage.clock.run_for(450)
+        om = med_of(fpage, "오메가3")
+        check("v2.3 매일 약 첫 복용 → 남은 약 59", om is not None and om.get("stock") == 59, om)
+        omlogs = store(fpage)["logs"].get((om or {}).get("id"), [])
+        check("v2.3 매일 약 기록도 1건·cut 1", len(omlogs) == 1 and omlogs[0]["cut"] == 1, omlogs)
+        check("v2.3 매일 약 기록 시각 지금", bool(omlogs) and omlogs[0]["at"] == "15:00", omlogs)
+        check("v2.3 내 약에 남은 59알", "남은 59알" in text(fpage, "#medList"),
+              text(fpage, "#medList").replace("\n", " | "))
+        check("v2.3 저장 토스트에 남은 약", "남은 약 59알" in text(fpage, "#toast"), text(fpage, "#toast"))
+
+        # 토스트의 「기록 취소」 — 복용 기록만 되돌리고 약은 그대로, 남은 약도 복구
+        fpage.click("#toastAction")
+        fpage.clock.run_for(380)
+        check("v2.3 「기록 취소」로 첫 복용 기록만 취소", len(store(fpage)["logs"].get((om or {}).get("id"), [])) == 0,
+              store(fpage)["logs"].get((om or {}).get("id")))
+        check("v2.3 취소하면 남은 약도 60으로 복구", med_of(fpage, "오메가3").get("stock") == 60,
+              med_of(fpage, "오메가3"))
+        check("v2.3 약은 내 약에 그대로", med_id(fpage, "오메가3") == (om or {}).get("id"))
+        check("v2.3 취소 후 내 약에 남은 60알", "남은 60알" in text(fpage, "#medList"),
+              text(fpage, "#medList").replace("\n", " | "))
+
+        # 첫 복용 기록을 끄고 저장하면 약만 담긴다
+        fpage.click("#addMedBtn")
+        fpage.clock.run_for(320)
+        fpage.fill("#medName", "비타민C")
+        check("v2.3 새 약은 첫 복용 기본 OFF", fpage.get_attribute("#medFirst", "aria-checked") == "false",
+              fpage.get_attribute("#medFirst", "aria-checked"))
+        fpage.click("#medSave")
+        fpage.clock.run_for(450)
+        vc = med_id(fpage, "비타민C")
+        check("v2.3 끄고 저장하면 기록 없이 약만", bool(vc) and not (store(fpage)["logs"].get(vc) or []),
+              store(fpage)["logs"].get(vc))
+        check("v2.3 끄고 저장 토스트", "담았어요" in text(fpage, "#toast"), text(fpage, "#toast"))
+
+        # 내일 날짜는 저장되지 않는다
+        fpage.click("#addMedBtn")
+        fpage.clock.run_for(320)
+        fpage.fill("#medName", "테스트약")
+        fpage.click("#medFirst")
+        fpage.clock.run_for(220)
+        fpage.fill("#medFirstDate", "2026-12-10")
+        fpage.clock.run_for(160)
+        fpage.click("#medSave")
+        fpage.clock.run_for(360)
+        check("v2.3 내일 날짜는 안내만", "아직 오지 않은 날이에요" in text(fpage, "#toast"), text(fpage, "#toast"))
+        check("v2.3 내일 날짜면 약도 저장 안 됨", med_id(fpage, "테스트약") is None)
+        check("v2.3 입력을 고칠 수 있게 시트 유지", fpage.locator("#medWrap").is_visible())
+        fpage.click("#medClose")
+        fpage.clock.run_for(300)
+
+        # 수정 시트에서는 첫 복용 칸이 보이지 않는다
+        fpage.click(f".med-main[data-med='{mag}']")
+        fpage.clock.run_for(320)
+        check("v2.3 수정 시트에는 첫 복용 칸 숨김", fpage.locator("#medFirstBox").is_hidden())
+        fpage.click("#medClose")
+        fpage.clock.run_for(280)
+        check("v2.3 콘솔 에러 0건", len(ferrors) == 0, ferrors[:3])
+        fctx.close()
 
         browser.close()
 

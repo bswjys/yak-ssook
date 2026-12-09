@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=4">
+<link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
 <div class="app" id="app">
@@ -200,7 +200,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2.2 · 용량 확인한 약만 24시간 합산</p>
+    <p class="foot-ver">약쏘옥 v2.3 · 약 추가할 때 첫 복용 시각까지 한 번에</p>
   </footer>
 </div>
 
@@ -293,6 +293,43 @@
           <option value="포">포</option>
           <option value="ml">ml</option>
         </select>
+      </div>
+
+      <!-- v2.3 · 첫 복용까지 한 번에 (새 약 추가할 때만) -->
+      <div class="first-box" id="medFirstBox">
+        <div class="track-bar first-bar" id="medFirstBar">
+          <div class="track-copy">
+            <p class="track-title">첫 복용도 바로 기록</p>
+            <p class="track-sub" id="medFirstSub">지금 먹었으면 켜서 먹은 시각까지 함께 저장해요</p>
+          </div>
+          <button type="button" class="switch" id="medFirst" role="switch" aria-checked="false" aria-label="첫 복용도 바로 기록 (먹은 시각까지 함께 저장)">
+            <span class="switch-knob" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="first-time" id="medFirstTime" hidden>
+          <label class="field-label" for="medFirstDate">먹은 날짜</label>
+          <input id="medFirstDate" class="input" type="date" autocomplete="off">
+
+          <div class="time-block">
+            <div class="time-top">
+              <label class="field-label time-label" for="medFirstInput">먹은 시각</label>
+              <span class="time-big" id="medFirstBig" aria-live="polite">오후 3:46</span>
+            </div>
+            <input id="medFirstInput" class="input time-input" type="time" step="60" autocomplete="off" aria-label="첫 복용 시각">
+            <div class="chip-row tight time-chips" id="medFirstChips" role="group" aria-label="첫 복용 시각 빠른 선택">
+              <button type="button" class="chip" data-min="0">지금</button>
+              <button type="button" class="chip" data-min="30">30분 전</button>
+              <button type="button" class="chip" data-min="60">1시간 전</button>
+              <button type="button" class="chip" data-min="120">2시간 전</button>
+            </div>
+            <div class="time-adjust" role="group" aria-label="첫 복용 시각 조절">
+              <button type="button" class="time-step" id="medFirstMinus10">−10분</button>
+              <button type="button" class="time-step" id="medFirstPlus10">＋10분</button>
+            </div>
+          </div>
+          <p class="first-preview" id="medFirstPreview"></p>
+        </div>
       </div>
 
       <div id="medStockBox">
@@ -456,6 +493,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=4"></script>
+<script src="./app.js?v=5"></script>
 </body>
 </html>

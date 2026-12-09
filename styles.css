@@ -1205,6 +1205,24 @@ input, textarea, select { font-size: 16px; }
 }
 .time-step:active { transform: scale(.97); background: var(--blue-soft); }
 
+/* ── 「첫 복용도 바로 기록」 (약 추가 시트) ───────────────────────── */
+.first-bar { margin: 4px 0 12px; }
+.first-time { margin: 0 0 14px; }
+.first-time > .field-label { margin-top: 2px; }
+.first-preview {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  line-height: 1.45;
+  word-break: keep-all;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ── 「용량 확인」 토글 바 ───────────────────────── */
 .track-bar {
   display: flex;
