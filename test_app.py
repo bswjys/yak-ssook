@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.5 · 자동 검증 (나·아내 전환 · 남은 약 카드 삭제 · 24시간 합계 · 첫 복용 기록)
+"""약쏘옥 v2.6 · 자동 검증 (지운 약의 복용 기록도 수정·삭제 · 나·아내 전환 · 24시간 합계 · 첫 복용 기록)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v7·쿼리 v7·푸터 v2.5
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v8·쿼리 v8·푸터 v2.6
+  · v2.6 「내 약」에서 지운 약의 복용 기록: 오늘 먹은 약·최근 24시간·하루 상세에서 눌러
+    복용 기록 시트가 열리고(토스트로 막지 않음) 이름·용량·시각 그대로 보임, 시각·메모 수정 저장,
+    「이 기록 지우기」·되돌리기, 새로고침 후에도 삭제 유지
   · v2.5 남은 약 카드 삭제: #stockCard/#stockNum/#refillBtn/#stockWrap 없음, 화면 어디에도
     「남은 약」·「알 남음」 문구 없음, 히어로 부제는 「누르면 오늘 복용이 기록돼요」,
     약 추가·수정 시트에 재고 입력칸 없음 (내부 stock 값은 예전 데이터 호환용으로만 유지)
@@ -178,11 +181,12 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v7", any(str(k).endswith("v7") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v7", "app.js?v=7" in page.content() and "styles.css?v=7" in page.content())
-        check("푸터 v2.5", "v2.5" in text(page, ".foot-ver") and "나·아내" in text(page, ".foot-ver"),
+        check("서비스워커 캐시 v8", any(str(k).endswith("v8") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v8", "app.js?v=8" in page.content() and "styles.css?v=8" in page.content())
+        check("푸터 v2.6", "v2.6" in text(page, ".foot-ver") and "나·아내" in text(page, ".foot-ver"),
               text(page, ".foot-ver"))
         check("구버전 v2.4 캐시 남지 않음", not any(str(k).endswith("v6") for k in sw_cache), sw_cache)
+        check("구버전 v2.5 캐시 남지 않음", not any(str(k).endswith("v7") for k in sw_cache), sw_cache)
 
         # ── 첫 화면 (나) ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -629,18 +633,72 @@ def main():
         page.click("#medDelete")
         page.wait_for_timeout(400)
         check("약 삭제 확인 창", page.locator("#confirmWrap").is_visible())
-        check("확인 창에 기록 남는다는 안내", "기록" in text(page, "#confirmDesc") and "남아요" in text(page, "#confirmDesc"),
+        check("확인 창에 기록 남는다는 안내", "기록" in text(page, "#confirmDesc") and "남고" in text(page, "#confirmDesc"),
               text(page, "#confirmDesc"))
+        check("v2.6 확인 창에 눌러서 지울 수 있다는 안내", "누르면" in text(page, "#confirmDesc")
+              and "지울 수 있어요" in text(page, "#confirmDesc"), text(page, "#confirmDesc"))
         page.click("#confirmOk")
         page.wait_for_timeout(450)
         check("약 목록에서 삭제", len(store(page)["meds"]) == 2, list(store(page)["meds"].keys()))
         check("지난 기록은 유지", len(store(page)["logs"].get(vit, [])) == 1, store(page)["logs"].get(vit))
         check("오늘 먹은 약에 지운 약 이름 남음", "비타민D" in text(page, "#todayLogList"),
               text(page, "#todayLogList").replace("\n", " | "))
-        page.click("#todayLogList .log-row[data-med='" + vit + "']")
-        page.wait_for_timeout(300)
-        check("지운 약 기록은 안내만", page.locator("#logWrap").is_hidden() and "지운 약" in text(page, "#toast"),
-              text(page, "#toast"))
+
+        # ── v2.6 지운 약의 복용 기록도 수정·삭제 ──────
+        page.click(f"#todayLogList .log-row[data-med='{vit}']")
+        page.wait_for_timeout(320)
+        check("v2.6 지운 약 기록을 누르면 시트가 열림", page.locator("#logWrap").is_visible())
+        check("v2.6 토스트로 막지 않음", "지운 약의 기록이에요" not in text(page, "#toast"), text(page, "#toast"))
+        check("v2.6 시트에 지운 약 이름 그대로", text(page, "#logMedName") == "비타민D", text(page, "#logMedName"))
+        check("v2.6 시트 상단에 지운 약 표시", "내 약에서 지운 약의 기록" in text(page, "#logMedSub"),
+              text(page, "#logMedSub"))
+        check("v2.6 지운 약 기록의 용량 그대로", page.input_value("#logDose") == "1000IU", page.input_value("#logDose"))
+        check("v2.6 지운 약 기록의 날짜·수량 그대로", page.input_value("#logDate") == today and page.input_value("#logQty") == "1",
+              (page.input_value("#logDate"), page.input_value("#logQty")))
+        check("v2.6 「이 기록 지우기」 버튼 보임", page.locator("#logDelete").is_visible())
+        check("v2.6 지운 약 안내 문구", "지운 약" in text(page, "#logHint"), text(page, "#logHint"))
+        shot(page, "41_v26_deleted_med_log_390.png")
+
+        page.fill("#logMemo", "두통")
+        page.fill("#logDose", "2000IU")
+        page.click("#logSave")
+        page.wait_for_timeout(420)
+        vlogs = store(page)["logs"].get(vit, [])
+        check("v2.6 지운 약 기록 수정 저장", len(vlogs) == 1 and vlogs[0].get("memo") == "두통"
+              and vlogs[0].get("dose") == "2000IU", vlogs)
+        check("v2.6 수정 후 시트 닫힘", page.locator("#logWrap").is_hidden())
+        check("v2.6 수정 내용이 오늘 목록에 보임", "2000IU" in text(page, "#todayLogList") and "두통" in text(page, "#todayLogList"),
+              text(page, "#todayLogList").replace("\n", " | "))
+
+        page.click(f"#todayLogList .log-row[data-med='{vit}']")
+        page.wait_for_timeout(320)
+        page.click("#logDelete")
+        page.wait_for_timeout(450)
+        check("v2.6 지운 약 기록 삭제", len((store(page)["logs"] or {}).get(vit, [])) == 0,
+              (store(page)["logs"] or {}).get(vit))
+        check("v2.6 삭제 후 시트 닫힘", page.locator("#logWrap").is_hidden())
+        check("v2.6 삭제 토스트", "복용 기록을 지웠어요" in text(page, "#toast"), text(page, "#toast"))
+        check("v2.6 삭제 후 오늘 목록에서 사라짐", "비타민D" not in text(page, "#todayLogList"),
+              text(page, "#todayLogList").replace("\n", " | "))
+
+        page.click("#toastAction")
+        page.wait_for_timeout(400)
+        vlogs = (store(page)["logs"] or {}).get(vit, [])
+        check("v2.6 되돌리기로 기록 복원", len(vlogs) == 1 and vlogs[0].get("memo") == "두통", vlogs)
+        check("v2.6 복원된 기록이 오늘 목록에 다시", "비타민D" in text(page, "#todayLogList"),
+              text(page, "#todayLogList").replace("\n", " | "))
+
+        page.click(f"#todayLogList .log-row[data-med='{vit}']")
+        page.wait_for_timeout(320)
+        page.click("#logDelete")
+        page.wait_for_timeout(400)
+        page.reload()
+        page.wait_for_timeout(700)
+        check("v2.6 삭제는 새로고침 후에도 유지", len((store(page)["logs"] or {}).get(vit, [])) == 0,
+              (store(page)["logs"] or {}).get(vit))
+        check("v2.6 새로고침 후 오늘 목록에 없음", "비타민D" not in text(page, "#todayLogList"),
+              text(page, "#todayLogList").replace("\n", " | "))
+        check("v2.6 새로고침 후 내 약도 2종", len(store(page)["meds"]) == 2, list(store(page)["meds"].keys()))
 
         # ── v3 백업 내보내기 (나 + 아내) ──────────────
         page.click("#backupBtn")
@@ -1011,6 +1069,209 @@ def main():
 
         check("콘솔 에러 0건(v2.5 프로필)", len(perrors) == 0, perrors[:3])
         pctx.close()
+
+        # ── v2.6 「내 약」에서 지운 약의 복용 기록도 수정·삭제 (시계 고정: 2026-12-09 21:21 KST) ──
+        gctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        gpage = gctx.new_page()
+        gpage.set_default_timeout(8000)
+        gerrors = []
+        gpage.on("console", lambda m: gerrors.append("console: " + m.text) if m.type == "error" else None)
+        gpage.on("pageerror", lambda e: gerrors.append("pageerror: " + str(e)))
+        gpage.clock.install(time=datetime.datetime(2026, 12, 9, 21, 21, 0, tzinfo=KST))
+        gpage.goto(base)
+        gpage.clock.run_for(400)
+
+        g_seed = {
+            "v": 3, "stock": None, "cap": 90,
+            "doses": {"2026-12-09": {"at": "08:00", "cut": 0, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-08",
+            "meds": {
+                "hair": dict(HAIR_SEED),
+                "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                       "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4,
+                       "trackDose": True},
+                "t2": {"id": "t2", "name": "이부프로펜 200mg", "kind": "occasional", "dose": "200mg", "qty": 1,
+                       "unit": "알", "memo": "", "createdAt": "2026-12-07", "trackDose": True},
+            },
+            "logs": {
+                "t1": [rec("a0", "2026-12-08", "20:00", 1), rec("a1", "2026-12-09", "13:00", 1)],
+                "t2": [rec("b1", "2026-12-09", "18:00", 1, name="이부프로펜 200mg", dose="200mg")],
+            },
+            "dailyMedId": "hair",
+        }
+        seed_doc(gpage, g_seed, active="me")
+        gpage.reload()
+        gpage.clock.run_for(500)
+
+        def gtext(sel):
+            return gpage.locator(sel).inner_text().strip()
+
+        def gt1_logs():
+            return (store(gpage)["logs"] or {}).get("t1", [])
+
+        def gt1_today():
+            return [r for r in gt1_logs() if r["d"] == "2026-12-09"]
+
+        check("v2.6 시작: 오늘 목록 3건", gpage.locator("#todayLogList .log-row").count() == 3,
+              gpage.locator("#todayLogList .log-row").count())
+        check("v2.6 시작: 최근 24시간 2건", gpage.locator("#winLogList .log-row").count() == 2,
+              gpage.locator("#winLogList .log-row").count())
+
+        # 최근 24시간 목록에서도 그 기록을 눌러 고칠 수 있다
+        gpage.locator("#winLogList .log-row[data-log='b1']").click()
+        gpage.clock.run_for(320)
+        check("v2.6 최근 24시간 기록도 시트가 열림", gpage.locator("#logWrap").is_visible())
+        check("v2.6 최근 24시간에서 연 기록 이름", gtext("#logMedName") == "이부프로펜 200mg", gtext("#logMedName"))
+        check("v2.6 최근 24시간에서 연 기록은 지운 약 아님", "지운 약" not in gtext("#logMedSub"), gtext("#logMedSub"))
+        gpage.click("#logClose")
+        gpage.clock.run_for(250)
+
+        # 내 약에서 타이레놀 500mg 삭제 (지난 기록은 유지)
+        gpage.click(".med-main[data-med='t1']")
+        gpage.clock.run_for(320)
+        gpage.click("#medDelete")
+        gpage.clock.run_for(350)
+        check("v2.6 삭제 확인 창에 눌러서 지울 수 있다는 안내",
+              "누르면" in gtext("#confirmDesc") and "지울 수 있어요" in gtext("#confirmDesc"), gtext("#confirmDesc"))
+        gpage.click("#confirmOk")
+        gpage.clock.run_for(450)
+        st = store(gpage)
+        check("v2.6 약 목록에서 삭제(2종)", "t1" not in st["meds"] and len(st["meds"]) == 2, list(st["meds"].keys()))
+        check("v2.6 지운 약의 지난 기록은 그대로(2건)", len(gt1_logs()) == 2, gt1_logs())
+        check("v2.6 삭제 토스트에 눌러서 지울 수 있다는 안내", "눌러서" in gtext("#toast"), gtext("#toast"))
+        check("v2.6 오늘 목록에 지운 약이 남음", "타이레놀 500mg" in gtext("#todayLogList"),
+              gtext("#todayLogList").replace("\n", " | "))
+        gpage.locator("#todayLogList").scroll_into_view_if_needed()
+        shot(gpage, "42_v26_deleted_med_list_390.png")
+
+        # 오늘 먹은 약에서 지운 약 기록을 누르면 시트가 열린다 (토스트로 막지 않음)
+        gpage.click("#todayLogList .log-row[data-med='t1']")
+        gpage.clock.run_for(320)
+        check("v2.6 지운 약 기록을 누르면 시트가 열림", gpage.locator("#logWrap").is_visible())
+        check("v2.6 지운 약 기록을 토스트로 막지 않음", "그대로 남아 있어요" not in gtext("#toast"), gtext("#toast"))
+        check("v2.6 시트에 지운 약 이름 그대로", gtext("#logMedName") == "타이레놀 500mg", gtext("#logMedName"))
+        check("v2.6 상단에 지운 약 표시", gtext("#logMedSub") == "내 약에서 지운 약의 기록", gtext("#logMedSub"))
+        check("v2.6 지운 약 시트 용량·시각 그대로",
+              gpage.input_value("#logDose") == "500mg" and gpage.input_value("#logTime") == "13:00"
+              and gpage.input_value("#logDate") == "2026-12-09",
+              (gpage.input_value("#logDose"), gpage.input_value("#logTime"), gpage.input_value("#logDate")))
+        check("v2.6 지운 약 시트에 「이 기록 지우기」", gpage.locator("#logDelete").is_visible())
+        check("v2.6 지운 약 안내 문구", "지운 약" in gtext("#logHint"), gtext("#logHint"))
+        shot(gpage, "43_v26_deleted_med_sheet_390.png")
+
+        # 시각·메모를 고쳐 저장
+        gpage.fill("#logTime", "15:30")
+        gpage.fill("#logMemo", "두통")
+        gpage.click("#logSave")
+        gpage.clock.run_for(450)
+        check("v2.6 지운 약 기록 시각·메모 수정 저장",
+              len(gt1_today()) == 1 and gt1_today()[0]["at"] == "15:30" and gt1_today()[0]["memo"] == "두통",
+              gt1_today())
+        check("v2.6 수정해도 약이 되살아나지 않음", "t1" not in store(gpage)["meds"], list(store(gpage)["meds"].keys()))
+        check("v2.6 수정 내용이 오늘 목록에 보임", "오후 3:30" in gtext("#todayLogList") and "두통" in gtext("#todayLogList"),
+              gtext("#todayLogList").replace("\n", " | "))
+
+        # 「이 기록 지우기」 → 되돌리기 → 다시 지우기
+        gpage.click("#todayLogList .log-row[data-med='t1']")
+        gpage.clock.run_for(320)
+        gpage.click("#logDelete")
+        gpage.clock.run_for(450)
+        check("v2.6 지운 약 오늘 기록 삭제", gt1_today() == [], gt1_logs())
+        check("v2.6 어제 기록은 남음", len(gt1_logs()) == 1, gt1_logs())
+        check("v2.6 삭제 토스트", "복용 기록을 지웠어요" in gtext("#toast"), gtext("#toast"))
+        check("v2.6 삭제 후 오늘 목록에서 사라짐", "타이레놀" not in gtext("#todayLogList"),
+              gtext("#todayLogList").replace("\n", " | "))
+        gpage.click("#toastAction")
+        gpage.clock.run_for(400)
+        check("v2.6 되돌리기로 기록 복원", len(gt1_today()) == 1 and gt1_today()[0]["memo"] == "두통", gt1_logs())
+
+        # 달력 날짜 상세에서도 지운 약 기록을 눌러 지울 수 있다
+        gpage.click("#calGrid [data-date='2026-12-08']")
+        gpage.clock.run_for(350)
+        check("v2.6 하루 상세에 지운 약 기록", "타이레놀" in gtext("#dayLogList"),
+              gtext("#dayLogList").replace("\n", " | "))
+        gpage.click("#dayLogList .log-row[data-med='t1']")
+        gpage.clock.run_for(320)
+        check("v2.6 하루 상세에서도 시트가 열림", gpage.locator("#logWrap").is_visible())
+        check("v2.6 하루 상세에서 연 기록 날짜·시각",
+              gpage.input_value("#logDate") == "2026-12-08" and gpage.input_value("#logTime") == "20:00",
+              (gpage.input_value("#logDate"), gpage.input_value("#logTime")))
+        gpage.click("#logDelete")
+        gpage.clock.run_for(450)
+        check("v2.6 하루 상세에서 지운 약 기록 삭제", len(gt1_logs()) == 1 and gt1_logs()[0]["d"] == "2026-12-09", gt1_logs())
+        check("v2.6 지운 기록은 하루 상세에서도 사라짐", "타이레놀" not in gtext("#dayLogList"),
+              gtext("#dayLogList").replace("\n", " | "))
+        gpage.click("#dayClose")
+        gpage.clock.run_for(250)
+
+        # 마지막 오늘 기록도 지우면 새로고침 후에도 그대로
+        gpage.click("#todayLogList .log-row[data-med='t1']")
+        gpage.clock.run_for(320)
+        gpage.click("#logDelete")
+        gpage.clock.run_for(400)
+        gpage.reload()
+        gpage.clock.run_for(600)
+        st = store(gpage)
+        check("v2.6 지운 약 기록 삭제는 새로고침 후에도 유지", not (st["logs"] or {}).get("t1"), (st["logs"] or {}).get("t1"))
+        check("v2.6 새로고침 후 오늘 목록에 타이레놀 없음", "타이레놀" not in gtext("#todayLogList"),
+              gtext("#todayLogList").replace("\n", " | "))
+        check("v2.6 새로고침 후 내 약 목록 그대로(2종)", len(st["meds"]) == 2, list(st["meds"].keys()))
+
+        # 다른 약을 열었을 때 지운 약 표시가 남아 있지 않다
+        gpage.locator("#winLogList .log-row[data-log='b1']").click()
+        gpage.clock.run_for(320)
+        check("v2.6 다른 약을 열면 지운 약 표시 없음", "지운 약" not in gtext("#logMedSub")
+              and gtext("#logMedName") == "이부프로펜 200mg", (gtext("#logMedName"), gtext("#logMedSub")))
+        gpage.click("#logClose")
+        gpage.clock.run_for(250)
+        shot(gpage, "44_v26_after_deleted_logs_390.png")
+
+        # 원터치(매일 먹는 약)를 지웠을 때 그 하루 기록도 고칠 수 있다
+        hero_seed = {
+            "v": 3, "stock": None, "cap": 90,
+            "doses": {"2026-12-09": {"at": "08:00", "cut": 0, "dose": "0.5mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-09",
+            "meds": {"hair": dict(HAIR_SEED),
+                     "d1": {"id": "d1", "name": "갑상선약", "kind": "daily", "dose": "0.5mg", "qty": 1,
+                            "unit": "알", "memo": "", "createdAt": "2026-12-09", "trackDose": False}},
+            "logs": {}, "dailyMedId": "d1",
+        }
+        seed_doc(gpage, hero_seed, active="me")
+        gpage.reload()
+        gpage.clock.run_for(500)
+        check("v2.6 원터치 약은 갑상선약", "갑상선약" in gtext("#takeBtn"), gtext("#takeBtn").replace("\n", " "))
+        gpage.click(".med-main[data-med='d1']")
+        gpage.clock.run_for(320)
+        gpage.click("#medDelete")
+        gpage.clock.run_for(350)
+        gpage.click("#confirmOk")
+        gpage.clock.run_for(500)
+        gst = store(gpage)
+        check("v2.6 원터치 약 삭제 시 하루 기록은 다른 약 기록으로",
+              len((gst["logs"] or {}).get("d1", [])) == 1 and gst["doses"] == {},
+              ((gst["logs"] or {}).get("d1"), gst["doses"]))
+        check("v2.6 원터치 자리 비워짐", gtext("#doseStatus") == "등록된 매일 약이 없어요", gtext("#doseStatus"))
+        gpage.click("#todayLogList .log-row[data-med='d1']")
+        gpage.clock.run_for(320)
+        check("v2.6 지운 원터치 약 기록도 시트가 열림", gpage.locator("#logWrap").is_visible())
+        check("v2.6 지운 원터치 약 이름·시각 그대로",
+              gtext("#logMedName") == "갑상선약" and gpage.input_value("#logTime") == "08:00"
+              and gtext("#logMedSub") == "내 약에서 지운 약의 기록",
+              (gtext("#logMedName"), gpage.input_value("#logTime"), gtext("#logMedSub")))
+        gpage.click("#logDelete")
+        gpage.clock.run_for(450)
+        check("v2.6 지운 원터치 약 기록 삭제", not (store(gpage)["logs"] or {}).get("d1"),
+              (store(gpage)["logs"] or {}).get("d1"))
+        check("v2.6 원터치 기록 삭제 후 오늘 목록 비우기", "갑상선약" not in gtext("#todayLogList"),
+              gtext("#todayLogList").replace("\n", " | "))
+        check("콘솔 에러 0건(v2.6 지운 약 기록)", len(gerrors) == 0, gerrors[:3])
+        gctx.close()
 
         # ── v2.4 데이터(단일 프로필) → 나로 이관 (시계 고정) ──
         mctx = browser.new_context(

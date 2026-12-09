@@ -1888,7 +1888,7 @@
     const ok = await askConfirm({
       title: `${med.name}을(를) 지울까요?`,
       desc: total
-        ? `${WHO[active]} 약 목록에서 사라져요. 지난 복용 기록 ${total}건은 달력과 ‘오늘 먹은 약’에 그대로 남아요.`
+        ? `${WHO[active]} 약 목록에서 사라져요. 지난 복용 기록 ${total}건은 달력과 ‘오늘 먹은 약’에 그대로 남고, 그 기록을 누르면 시각·용량을 고치거나 지울 수 있어요.`
         : `${WHO[active]} 약 목록에서 사라져요. 되돌릴 수 없어요.`,
       ok: '지우기',
       danger: true
@@ -1899,14 +1899,34 @@
     save();
     renderAll();
     closeOverlay(el.medWrap);
-    showToast(`${med.name}을(를) 목록에서 지웠어요`);
+    showToast(`${med.name}을(를) 목록에서 지웠어요${total ? ' · 남은 기록은 눌러서 지울 수 있어요' : ''}`);
   }
 
   /* ── 복용 기록 시트 ───────────────────────── */
   let logTarget = { medId: null, date: null, logId: null };
+  /* v2.6 · 「내 약」에서 지운 약의 기록을 고칠 때만 쓰는 임시 약 정보(저장되지 않음) */
+  let logGhost = null;
 
   function logMed() {
-    return state.meds[logTarget.medId] || null;
+    const med = state.meds[logTarget.medId];
+    if (med) return med;
+    return logGhost && logGhost.id === logTarget.medId ? logGhost : null;
+  }
+
+  /* 지운 약의 기록 하나에서 시트에 보여 줄 약 정보를 만든다
+   * — 기록에 남아 있는 이름·용량·단위를 그대로 쓰고, 24시간 합산·간격 경고는 켜지 않는다 */
+  function ghostMedOf(medId, rec) {
+    return {
+      id: medId,
+      name: rec.name || '지운 약',
+      kind: 'occasional',
+      dose: rec.dose || '',
+      qty: rec.qty != null ? rec.qty : 1,
+      unit: rec.unit || '알',
+      memo: '',
+      trackDose: false,
+      deleted: true
+    };
   }
 
   function renderLogPresets(med) {
@@ -2055,26 +2075,39 @@
   }
 
   function openLogSheet(medId, opts = {}) {
-    const med = state.meds[medId];
-    if (!med) return;
     const date = opts.date || todayISO();
     const logId = opts.logId || null;
-    logTarget = { medId, date, logId };
 
     let rec = null;
     if (logId) {
       rec = medRecords(medId).find((r) => r.id === logId) || null;
     }
 
+    /* v2.6 · 「내 약」에서 지운 약이라도 그 복용 기록은 눌러서 고치고 지울 수 있다 */
+    let med = state.meds[medId] || null;
+    if (!med) {
+      if (!rec) return;
+      med = ghostMedOf(medId, rec);
+      logGhost = med;
+    } else {
+      logGhost = null;
+    }
+    logTarget = { medId, date, logId };
+
     el.logTitle.textContent = logId ? '복용 기록 수정' : '복용 기록';
     el.logWho.textContent = `${WHO[active]}의 약`;
     el.logMedName.textContent = med.name;
-    const sub = [med.kind === 'daily' ? '매일 먹는 약' : '어쩌다 먹는 약'];
-    if (med.id === heroId()) sub.push('원터치');
-    if (med.maxDayMg) sub.push(`하루 ${fmtMg(med.maxDayMg)} 넘지 않게`);
-    if (med.minGapH) sub.push(`${med.minGapH}시간 간격`);
-    if (med.trackDose) sub.push('용량 확인 중');
-    if (med.memo) sub.push(med.memo);
+    const sub = [];
+    if (med.deleted) {
+      sub.push('내 약에서 지운 약의 기록');
+    } else {
+      sub.push(med.kind === 'daily' ? '매일 먹는 약' : '어쩌다 먹는 약');
+      if (med.id === heroId()) sub.push('원터치');
+      if (med.maxDayMg) sub.push(`하루 ${fmtMg(med.maxDayMg)} 넘지 않게`);
+      if (med.minGapH) sub.push(`${med.minGapH}시간 간격`);
+      if (med.trackDose) sub.push('용량 확인 중');
+      if (med.memo) sub.push(med.memo);
+    }
     el.logMedSub.textContent = sub.join(' · ');
 
     el.logDate.value = rec ? rec.d : date;
@@ -2085,11 +2118,13 @@
     el.logUnit.textContent = rec ? (rec.unit || med.unit) : (med.unit || '알');
     el.logMemo.value = rec ? rec.memo : '';
     el.logDelete.hidden = !rec;
-    el.logHint.textContent = !med.trackDose
-      ? '이 약은 「용량 확인」을 꺼 두어서 24시간 합산에 넣지 않아요. 먹은 시각·용량 기록은 그대로 남아요.'
-      : (med.maxDayMg
-        ? '먹은 양을 적어 두면 하루 총량을 넘지 않는지 바로 보여 드려요.'
-        : '먹은 양을 적어 두면 다음에 먹기 전에 확인할 수 있어요.');
+    el.logHint.textContent = med.deleted
+      ? '내 약 목록에서 지운 약이에요 · 이 복용 기록은 그대로 남아 있어요. 시각·용량을 고치거나 「이 기록 지우기」로 지울 수 있어요.'
+      : (!med.trackDose
+        ? '이 약은 「용량 확인」을 꺼 두어서 24시간 합산에 넣지 않아요. 먹은 시각·용량 기록은 그대로 남아요.'
+        : (med.maxDayMg
+          ? '먹은 양을 적어 두면 하루 총량을 넘지 않는지 바로 보여 드려요.'
+          : '먹은 양을 적어 두면 다음에 먹기 전에 확인할 수 있어요.'));
     renderLogPresets(med);
     renderLogWarn();
     openOverlay(el.logWrap);
@@ -2488,13 +2523,12 @@
     renderCalendar();
   }
 
-  /* 오늘 먹은 약 → 수정 */
+  /* 오늘 먹은 약 · 최근 24시간 · 하루 상세 → 수정
+   * 「내 약」에서 지운 약의 기록도 눌러서 고치거나 지울 수 있다 (v2.6) */
   function openRecordFromRow(row) {
-    if (!state.meds[row.dataset.med]) {
-      showToast('내 약에서 지운 약의 기록이에요 · 그대로 남아 있어요');
-      return;
-    }
-    openLogSheet(row.dataset.med, { date: row.dataset.date, logId: row.dataset.log });
+    const medId = row.dataset.med;
+    if (!medId) return;
+    openLogSheet(medId, { date: row.dataset.date, logId: row.dataset.log });
   }
 
   el.todayLogList.addEventListener('click', (e) => {
@@ -2503,6 +2537,13 @@
     openRecordFromRow(row);
   });
   el.todayAddBtn.addEventListener('click', () => openDaySheet(todayISO()));
+
+  /* 최근 24시간 목록도 눌러서 그 기록을 고칠 수 있게 (v2.6) */
+  el.winLogList.addEventListener('click', (e) => {
+    const row = e.target.closest('.log-row');
+    if (!row) return;
+    openRecordFromRow(row);
+  });
 
   /* 내 약 → 수정 / 빠른 기록 */
   el.medList.addEventListener('click', (e) => {

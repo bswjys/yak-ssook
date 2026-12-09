@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v7 · v2.5 나·아내 전환 · 남은 약 카드 삭제)
+/* 약쏘옥 · 오프라인 캐시 (v8 · v2.6 내 약에서 지운 약의 복용 기록도 수정·삭제)
  *  - HTML·코드: 네트워크 우선 → 오프라인일때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v7';
-const VERSION = '7';
+const CACHE = 'yak-ssook-v8';
+const VERSION = '8';
 const ASSETS = [
   './',
   './index.html',
