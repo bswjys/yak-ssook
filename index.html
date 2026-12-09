@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>약쏘옥 · 약 복용 체크</title>
-<meta name="description" content="탈모약·타이레놀 같은 약을 언제 얼마나 먹었는지 — 한 번 눌러 복용 체크, 용량·복용 횟수 기록, 남은 약 세기, 복용 달력까지 한 화면에.">
+<meta name="description" content="탈모약·타이레놀 같은 약을 언제 얼마나 먹었는지 — 한 번 눌러 복용 체크, 먹은 시간과 최근 24시간 용량 합산, 남은 약 세기, 복용 달력까지 한 화면에.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#F2F4F6">
 <meta name="color-scheme" content="light">
@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=2">
+<link rel="stylesheet" href="./styles.css?v=3">
 </head>
 <body>
 <div class="app" id="app">
@@ -102,8 +102,20 @@
         <button type="button" class="soft-btn ghost-soft" id="todayAddBtn">＋ 기록</button>
       </div>
       <div class="log-list" id="todayLogList"></div>
-      <div class="day-total" id="todayTotals" hidden></div>
       <p class="today-note" id="todayNote">누르면 그 기록의 시각·용량·수량을 고칠 수 있어요</p>
+    </section>
+
+    <!-- ── 최근 24시간 ───────────────────────── -->
+    <section class="card today-card win-card" aria-label="최근 24시간 복용">
+      <div class="today-head">
+        <div>
+          <p class="card-kicker">최근 24시간 <span class="kicker-tag" id="winTag">자동 리셋</span></p>
+          <p class="today-sum" id="winSum">아직 없어요</p>
+        </div>
+      </div>
+      <div class="log-list" id="winLogList"></div>
+      <div class="day-total" id="winTotals" hidden></div>
+      <p class="today-note" id="winNote">먹은 지 24시간이 지나면 자동으로 빠져요</p>
     </section>
 
     <!-- ── 내 약 ───────────────────────── -->
@@ -188,7 +200,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2 · 탈모약 + 다른 약</p>
+    <p class="foot-ver">약쏘옥 v2.1 · 탈모약 + 다른 약 · 최근 24시간 합산</p>
   </footer>
 </div>
 
@@ -331,6 +343,7 @@
       <label class="field-label" for="logMemo">메모 <span class="label-note">(선택)</span></label>
       <input id="logMemo" class="input" type="text" maxlength="40" placeholder="두통" autocomplete="off" enterkeyhint="done">
 
+      <p class="log-total" id="logTotal" hidden></p>
       <p class="log-warn" id="logWarn" hidden></p>
       <div class="backup-actions">
         <button type="button" class="btn ghost" id="logNow">지금 시각으로 맞추기</button>
@@ -419,6 +432,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=2"></script>
+<script src="./app.js?v=3"></script>
 </body>
 </html>

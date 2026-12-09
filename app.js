@@ -1,7 +1,9 @@
-/* 약쏘옥 v2 · 탈모약 + 다른 약 복용 기록
+/* 약쏘옥 v2.1 · 탈모약 + 다른 약 복용 기록
  * - 모든 기록은 이 브라우저의 localStorage('yak-ssook.v1' 키 · 스키마 v2)에만 저장한다.
  * - 키 이름은 v1 그대로 두어, 이미 저장된 탈모약 기록을 옮기지 않고 그대로 읽는다.
  * - 개인정보·실명 없음. 외부 전송 없음.
+ * - v2.1: 용량을 적은 약은 '오늘 0시'가 아니라 먹은 시각 기준 최근 24시간 합산.
+ *   첫 복용 시점에서 24시간이 지나면 그 기록은 합산에서 자동으로 빠진다(리셋).
  */
 (() => {
   'use strict';
@@ -53,9 +55,11 @@
     refillBtn: $('refillBtn'),
     todaySum: $('todaySum'),
     todayLogList: $('todayLogList'),
-    todayTotals: $('todayTotals'),
     todayNote: $('todayNote'),
     todayAddBtn: $('todayAddBtn'),
+    winSum: $('winSum'),
+    winLogList: $('winLogList'),
+    winTotals: $('winTotals'),
     medsSub: $('medsSub'),
     medList: $('medList'),
     addMedBtn: $('addMedBtn'),
@@ -124,6 +128,7 @@
     logQtyPlus: $('logQtyPlus'),
     logUnit: $('logUnit'),
     logMemo: $('logMemo'),
+    logTotal: $('logTotal'),
     logWarn: $('logWarn'),
     logNow: $('logNow'),
     logDelete: $('logDelete'),
@@ -208,6 +213,63 @@
     const mm = min % 60;
     if (h < 24) return mm ? `${h}시간 ${mm}분 전` : `${h}시간 전`;
     return `${Math.floor(h / 24)}일 전`;
+  }
+
+  /* ── 최근 24시간(롤링 윈도우) 도우미 ───────────────────────── */
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  function recMsOf(rec) {
+    const t = recTime(rec.d, rec.at);
+    return t ? t.getTime() : null;
+  }
+
+  /* whenMs 기준 직전 24시간: (whenMs - 24h, whenMs] */
+  function inWindowAt(rec, whenMs) {
+    const t = recMsOf(rec);
+    return t != null && t > whenMs - DAY_MS && t <= whenMs;
+  }
+
+  function clockText(d) {
+    const h = d.getHours();
+    const ampm = h < 12 ? '오전' : '오후';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${ampm} ${h12}:${pad(d.getMinutes())}`;
+  }
+
+  function dayPrefixOf(dateKey, baseKey) {
+    if (dateKey === baseKey) return '';
+    const base = parseISO(baseKey);
+    const prev = new Date(base.getTime());
+    prev.setDate(prev.getDate() - 1);
+    if (dateKey === iso(prev)) return '어제';
+    const next = new Date(base.getTime());
+    next.setDate(next.getDate() + 1);
+    if (dateKey === iso(next)) return '내일';
+    return fmtMD(dateKey);
+  }
+
+  /* 기록 시각 → '오전 7:00' · '어제 오후 11:20' · '12월 5일 오전 9:00' */
+  function stampOf(rec, nowMs) {
+    const now = nowMs == null ? Date.now() : nowMs;
+    const base = iso(new Date(now));
+    if (!rec.at) return dayPrefixOf(rec.d, base) || '시각 없음';
+    const t = recMsOf(rec);
+    if (t == null) return '시각 없음';
+    const d = new Date(t);
+    const pre = dayPrefixOf(iso(d), base);
+    return pre ? `${pre} ${clockText(d)}` : clockText(d);
+  }
+
+  /* 24시간이 지나 합산에서 빠지는 시각 */
+  function expiryText(ms, nowMs) {
+    const d = new Date(ms);
+    const pre = dayPrefixOf(iso(d), iso(new Date(nowMs)));
+    return pre ? `${pre} ${clockText(d)}` : clockText(d);
+  }
+
+  function leftText(ms) {
+    if (ms < 60000) return '곧';
+    return gapLabel(ms / 3600000);
   }
 
   const fmtQtyNum = (n) => {
@@ -486,6 +548,21 @@
     return out.sort(cmpRec);
   }
 
+  /* 날짜 구분 없이 모든 복용 기록(오래된 순) */
+  function allRecords() {
+    const out = medRecords(HAIR).slice();
+    Object.keys(state.logs).forEach((medId) => {
+      (state.logs[medId] || []).forEach((r) => out.push(Object.assign({ medId }, r)));
+    });
+    return out.sort(cmpRec);
+  }
+
+  /* 기준 시각에서 24시간 안에 먹은 기록만 (medId 없으면 모든 약) */
+  function windowRecs(medId, whenMs) {
+    const list = medId ? medRecords(medId) : allRecords();
+    return list.filter((r) => inWindowAt(r, whenMs));
+  }
+
   function recName(rec) {
     const med = state.meds[rec.medId];
     return (med && med.name) || rec.name || '지운 약';
@@ -676,6 +753,7 @@
     renderHairToday();
     renderStock();
     renderToday();
+    renderWin();
     renderMeds();
     renderStats();
     renderCalendar();
@@ -763,7 +841,7 @@
     const recs = dayRecords(todayISO());
     if (!recs.length) return '아직 기록이 없어요';
     const last = recs[recs.length - 1];
-    const when = last.at ? `${fmtTime(last.at)} · ${agoText(last)}` : fmtMD(last.d);
+    const when = last.at ? `${stampOf(last)} (${agoText(last)})` : fmtMD(last.d);
     const names = [...new Set(recs.map((r) => recName(r)))];
     const who = names.length > 2 ? `${names.slice(0, 2).join(', ')} 외 ${names.length - 2}` : names.join(', ');
     return `오늘 ${recs.length}번 · ${who} · 마지막 ${when}`;
@@ -787,40 +865,88 @@
       });
     }
     el.todayLogList.replaceChildren(frag);
-    renderTodayTotals(recs);
   }
 
-  /* 오늘 약별 횟수·총량 (과다·중복 확인용) */
-  function renderTodayTotals(recs) {
+  /* 최근 24시간 안에 먹은 약 — 어제·오늘 기록을 한 줄로, 24시간이 지나면 자동으로 빠진다 */
+  function renderWin() {
+    const now = Date.now();
+    const recs = windowRecs(null, now);
+
+    const frag = document.createDocumentFragment();
+    if (!recs.length) {
+      const p = document.createElement('p');
+      p.className = 'empty-note';
+      p.textContent = '24시간 안에 먹은 기록이 없어요. 새로 먹으면 여기에 쌓여요.';
+      frag.appendChild(p);
+      el.winSum.textContent = '아직 없어요';
+    } else {
+      recs.slice().reverse().forEach((rec) => {
+        frag.appendChild(logRow(rec, { showDate: true, nowMs: now }));
+      });
+      const last = recs[recs.length - 1];
+      el.winSum.textContent = `${recs.length}건 · 마지막 ${stampOf(last, now)} (${agoText(last)})`;
+    }
+    el.winLogList.replaceChildren(frag);
+    renderWinTotals(now);
+  }
+
+  /* 약별 최근 24시간 합계 + 언제 리셋되는지 */
+  function renderWinTotals(nowMs) {
     const by = {};
-    recs.forEach((r) => { (by[r.medId] = by[r.medId] || []).push(r); });
+    windowRecs(null, nowMs).forEach((r) => { (by[r.medId] = by[r.medId] || []).push(r); });
+
     const rows = Object.keys(by).map((id) => {
-      const arr = by[id];
+      const arr = by[id].slice().sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0));
       const med = state.meds[id];
       return {
+        id,
         name: recName(arr[0]),
         count: arr.length,
         mg: arr.reduce((s, r) => s + mgOf(r), 0),
-        max: med && med.maxDayMg ? med.maxDayMg : 0
+        max: med && med.maxDayMg ? med.maxDayMg : 0,
+        first: arr[0]
       };
-    }).filter((x) => x.count > 1 || x.max);
+    }).filter((x) => x.max > 0 || x.count > 1 || (x.mg > 0 && x.id !== HAIR));
 
     if (!rows.length) {
-      el.todayTotals.hidden = true;
-      el.todayTotals.replaceChildren();
+      el.winTotals.hidden = true;
+      el.winTotals.replaceChildren();
       return;
     }
+
     const frag = document.createDocumentFragment();
     rows.forEach((x) => {
-      const over = x.max && x.mg > x.max;
-      const p = document.createElement('p');
-      p.className = 'total-row' + (over ? ' over' : '');
-      p.textContent = `${x.name} · 오늘 ${x.count}번${x.mg ? ` ${fmtMg(x.mg)}` : ''}`
-        + (x.max ? ` · ${over ? `하루 ${fmtMg(x.max)} 넘었어요` : `하루 ${fmtMg(x.max)} 이내`}` : '');
-      frag.appendChild(p);
+      const over = x.max > 0 && x.mg > x.max;
+      const wrap = document.createElement('div');
+      wrap.className = 'total-row' + (over ? ' over' : '');
+
+      const main = document.createElement('p');
+      main.className = 'total-main';
+      main.textContent = `${x.name} · 최근 24시간 ${x.count}번${x.mg ? ` ${fmtMg(x.mg)}` : ''}`;
+      wrap.appendChild(main);
+
+      const bits = [];
+      if (x.max > 0) bits.push(over ? `하루 ${fmtMg(x.max)} 넘었어요` : `하루 ${fmtMg(x.max)} 이내`);
+      const firstMs = recMsOf(x.first);
+      const resetBits = [];
+      if (firstMs != null) {
+        const expires = firstMs + DAY_MS;
+        if (expires > nowMs) {
+          const mg = mgOf(x.first);
+          resetBits.push(`${leftText(expires - nowMs)} 뒤(${expiryText(expires, nowMs)})${mg ? ` ${fmtMg(mg)}` : ''} 리셋`);
+        }
+      }
+      /* 한도를 한 줄, 리셋 안내를 또 한 줄로 나눠 단어가 줄 끝에서 쪼개지지 않게 한다 */
+      [bits.join(' · '), resetBits.join(' · ')].filter(Boolean).forEach((line) => {
+        const sub = document.createElement('p');
+        sub.className = 'total-sub';
+        sub.textContent = line;
+        wrap.appendChild(sub);
+      });
+      frag.appendChild(wrap);
     });
-    el.todayTotals.hidden = false;
-    el.todayTotals.replaceChildren(frag);
+    el.winTotals.hidden = false;
+    el.winTotals.replaceChildren(frag);
   }
 
   function logRow(rec, opts = {}) {
@@ -852,34 +978,47 @@
       main.appendChild(memo);
     }
 
+    const nowMs = opts.nowMs == null ? Date.now() : opts.nowMs;
     const time = document.createElement('span');
     time.className = 'log-time';
     time.textContent = opts.showDate
-      ? `${fmtTime(rec.at) || '시각 없음'}`
-      : `${fmtTime(rec.at) || '시각 없음'}`;
+      ? stampOf(rec, nowMs)
+      : (rec.at && recTime(rec.d, rec.at) ? clockText(recTime(rec.d, rec.at)) : '시각 없음');
     const ago = document.createElement('small');
-    ago.textContent = opts.showDate ? '' : agoText(rec);
+    ago.textContent = rec.at ? agoText(rec) : '';
     if (ago.textContent) time.appendChild(ago);
 
     btn.appendChild(dot);
     btn.appendChild(main);
     btn.appendChild(time);
-    btn.setAttribute('aria-label', `${recName(rec)} ${rec.dose} ${fmtQty(rec.qty, rec.unit)} ${fmtTime(rec.at)} 수정`);
+    btn.setAttribute('aria-label', `${recName(rec)} ${rec.dose} ${fmtQty(rec.qty, rec.unit)} ${stampOf(rec, nowMs)} 수정`);
     return btn;
   }
 
   function medStatText(med) {
-    const recs = dayRecords(todayISO()).filter((r) => r.medId === med.id);
-    if (!recs.length) {
-      const all = medRecords(med.id);
-      const last = all[all.length - 1];
-      return last ? `오늘 아직 · 마지막 ${fmtMD(last.d)} ${fmtTime(last.at)}`.trim() : '오늘 아직';
+    const now = Date.now();
+    const all = medRecords(med.id);
+    const last = all[all.length - 1];
+
+    /* 매일 먹는 대표 약은 날짜(오늘) 기준 그대로 */
+    if (med.id === HAIR) {
+      const today = hairRecord(todayISO());
+      if (today) {
+        return today.at
+          ? `오늘 복용 · ${stampOf(today, now)} (${agoText(today)})`
+          : '오늘 복용 완료';
+      }
+      return last ? `오늘 아직 · 마지막 ${stampOf(last, now)}` : '오늘 아직';
     }
-    const parts = [`오늘 ${recs.length}번`];
-    const totalMg = recs.reduce((s, r) => s + mgOf(r), 0);
-    if (totalMg > 0 && recs.length > 1) parts.push(`총 ${fmtMg(totalMg)}`);
-    const last = recs[recs.length - 1];
-    parts.push(`마지막 ${agoText(last)}`);
+
+    /* 용량을 적은 약은 최근 24시간 합산 */
+    const recs = windowRecs(med.id, now);
+    if (!recs.length) {
+      return last ? `최근 24시간 기록 없음 · 마지막 ${stampOf(last, now)}` : '기록 없음';
+    }
+    const mg = recs.reduce((s, r) => s + mgOf(r), 0);
+    const parts = [`최근 24시간 ${recs.length}번${mg ? ` ${fmtMg(mg)}` : ''}`];
+    parts.push(`마지막 ${agoText(recs[recs.length - 1])}`);
     return parts.join(' · ');
   }
 
@@ -1453,40 +1592,62 @@
     return clamp(Math.round(n * 2) / 2, 0.5, 99);
   }
 
+  /* 입력한 복용 시각 기준 직전 24시간에 먹은 같은 약 기록 */
+  function logWindow(med, when, excludeId) {
+    const whenMs = when ? when.getTime() : Date.now();
+    return medRecords(med.id)
+      .filter((r) => r.id !== excludeId)
+      .filter((r) => inWindowAt(r, whenMs))
+      .sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0));
+  }
+
   function renderLogWarn() {
     const med = logMed();
     if (!med) {
       el.logWarn.hidden = true;
+      el.logTotal.hidden = true;
       return;
     }
     const date = DATE_RE.test(el.logDate.value) ? el.logDate.value : todayISO();
     const when = recTime(date, el.logTime.value);
     const mine = { dose: str(el.logDose.value, 20), qty: readQtyInput(el.logQty) };
-    const others = dayRecords(date).filter((r) => r.medId === med.id && r.id !== logTarget.logId);
+    const others = logWindow(med, when, logTarget.logId);
 
     const totalMg = others.reduce((s, r) => s + mgOf(r), 0) + mgOf(mine);
+    const count = others.length + 1;
     const lines = [];
     let over = false;
 
     if (med.maxDayMg && totalMg > med.maxDayMg) {
       over = true;
-      lines.push(`⚠️ 이 날 총 ${fmtMg(totalMg)} — 하루 ${fmtMg(med.maxDayMg)}을 넘어요`);
+      lines.push(`⚠️ 최근 24시간 총 ${fmtMg(totalMg)} — 하루 ${fmtMg(med.maxDayMg)}을 넘어요`);
     }
-    if (med.minGapH && when) {
-      const prevs = others
-        .map((r) => ({ t: recTime(r.d, r.at), at: r.at }))
-        .filter((x) => x.t && x.t.getTime() <= when.getTime())
-        .sort((a, b) => b.t - a.t);
-      if (prevs.length) {
-        const gapH = (when.getTime() - prevs[0].t.getTime()) / 3600000;
-        if (gapH < med.minGapH) {
-          lines.push(`⏱ 마지막 ${fmtTime(prevs[0].at)} — ${gapLabel(gapH)} 전 · ${med.minGapH}시간 간격을 두세요`);
+    if (med.minGapH && when && others.length) {
+      const prev = others[others.length - 1];
+      const prevMs = recMsOf(prev);
+      if (prevMs != null) {
+        const gapH = (when.getTime() - prevMs) / 3600000;
+        if (gapH >= 0 && gapH < med.minGapH) {
+          lines.push(`⏱ 마지막 ${stampOf(prev)} — ${gapLabel(gapH)} 전 · ${med.minGapH}시간 간격을 두세요`);
         }
       }
     }
     el.logWarn.hidden = lines.length === 0;
     el.logWarn.textContent = lines.join(' · ');
     el.logWarn.classList.toggle('over', over);
+
+    /* 실시간 합계 — 입력한 시각 기준 최근 24시간 */
+    const bits = [];
+    if (med.maxDayMg) bits.push(`최근 24시간 ${fmtMg(totalMg)} / 하루 ${fmtMg(med.maxDayMg)}`);
+    else if (totalMg > 0) bits.push(`최근 24시간 ${count}번 ${fmtMg(totalMg)}`);
+    else bits.push(`최근 24시간 ${count}번`);
+    const oldest = others[0];
+    if (oldest && when && iso(new Date(recMsOf(oldest))) !== iso(when)) {
+      bits.push(`${stampOf(oldest)} 복용 포함`);
+    }
+    el.logTotal.hidden = false;
+    el.logTotal.textContent = bits.join(' · ');
+    el.logTotal.classList.toggle('over', over);
   }
 
   function gapLabel(h) {
@@ -1550,21 +1711,17 @@
     const qty = readQtyInput(el.logQty);
     const memo = str(el.logMemo.value, 40);
 
-    /* 간격이 짧으면 한 번 더 확인 */
-    if (med.minGapH) {
+    /* 간격이 짧으면 한 번 더 확인 (입력한 시각 기준 최근 24시간 안의 같은 약) */
+    if (med.minGapH && at) {
       const when = recTime(date, at);
-      const prev = dayRecords(date)
-        .filter((r) => r.medId === med.id && r.id !== logTarget.logId)
-        .map((r) => ({ t: recTime(r.d, r.at), at: r.at }))
-        .filter((x) => x.t)
-        .filter((x) => !when || x.t.getTime() <= when.getTime())
-        .sort((a, b) => b.t - a.t)[0];
-      if (prev && when) {
-        const gapH = (when.getTime() - prev.t.getTime()) / 3600000;
-        if (gapH < med.minGapH) {
+      const prev = logWindow(med, when, logTarget.logId).slice(-1)[0];
+      const prevMs = prev ? recMsOf(prev) : null;
+      if (prev && when && prevMs != null) {
+        const gapH = (when.getTime() - prevMs) / 3600000;
+        if (gapH >= 0 && gapH < med.minGapH) {
           const ok = await askConfirm({
             title: '한 번 더 기록할까요?',
-            desc: `마지막 복용(${fmtTime(prev.at)})에서 ${gapLabel(gapH)} 뒤예요. ${med.name}은(는) ${med.minGapH}시간 간격을 두는 게 좋아요.`,
+            desc: `마지막 복용(${stampOf(prev)})에서 ${gapLabel(gapH)} 뒤예요. ${med.name}은(는) ${med.minGapH}시간 간격을 두는 게 좋아요.`,
             ok: '그래도 기록',
             danger: false
           });
@@ -1638,9 +1795,9 @@
     renderAll();
     renderDaySheet();
     closeOverlay(el.logWrap);
-    const totalMg = dayRecords(date).filter((r) => r.medId === med.id).reduce((s, r) => s + mgOf(r), 0);
+    const totalMg = windowRecs(med.id, Date.now()).reduce((s, r) => s + mgOf(r), 0);
     const extra = med.maxDayMg && totalMg > med.maxDayMg
-      ? ` · ⚠️ 오늘 총 ${fmtMg(totalMg)}`
+      ? ` · ⚠️ 최근 24시간 총 ${fmtMg(totalMg)}`
       : '';
     showToast(`${med.name} 기록했어요${dose ? ` · ${dose}` : ''}${extra}`, {
       action: {
@@ -2133,7 +2290,10 @@
     }
     if (overlays.length === 0) {
       renderToday();
+      renderWin();
       renderMeds();
+    } else if (overlays.indexOf(el.logWrap) !== -1) {
+      renderLogWarn();
     }
   }, 30000);
 

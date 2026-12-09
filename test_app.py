@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2 · 자동 검증 (탈모약 원터치 + 다른 약 추가 + 용량·다회 복용)
+"""약쏘옥 v2.1 · 자동 검증 (탈모약 원터치 + 다른 약 + 최근 24시간 합산)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v3
   · 탈모약 원터치: 복용 완료(시각·용량) → 남은 약 차감 → 오늘 기록 취소
   · 남은 약: 미설정 → 90알 → 1알 차감 → 7알 이하 배지 → 0알 경고
   · 약 추가: 프리셋(타이레놀 500mg)·직접 입력, 어쩌다/매일 구분, 용량·수량·단위·메모 수정
-  · 용량 기입·다회 복용: 하루 여러 번 기록, 경과 시간, 오늘 총 횟수/총 mg
-  · 안전: 하루 최대 mg 초과 경고, 복용 간격 경고 + 확인 창
+  · 용량 기입·다회 복용: 먹은 시간(오전/오후)·경과 시간 표시, 최근 24시간 횟수/총 mg
+  · 안전: 최근 24시간 총량 초과 경고, 복용 간격 경고 + 확인 창
+  · 최근 24시간(롤링): 어제 밤 + 오늘 아침 합산, 24시간 지난 기록 자동 제외·리셋 (시계 고정)
   · 기록 수정·삭제 + 토스트 되돌리기
   · 달력: 날짜 탭 → 하루 상세(탈모약 + 다른 약 이름·용량·시각) 확인·추가·삭제
   · 매일 먹는 약 재고 차감, 약 삭제 후에도 지난 기록 유지
   · v1 데이터 자동 마이그레이션, v1/v2 JSON 백업 복원 호환
   · 새로고침 유지, 시트 배경 스크롤 잠금, 아이폰 화면 고정, 콘솔 에러 0건
 """
+import datetime
 import functools
 import http.server
 import json
@@ -28,6 +30,7 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "/workspace/downloads/yak_ssook"
 KEY = "yak-ssook.v1"
+KST = datetime.timezone(datetime.timedelta(hours=9))
 
 results = []
 
@@ -125,7 +128,8 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v2", any(str(k).endswith("v2") for k in sw_cache), sw_cache)
+        check("서비스워커 캐시 v3", any(str(k).endswith("v3") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v3", "app.js?v=3" in page.content() and "styles.css?v=3" in page.content())
 
         # ── 첫 화면 ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -279,8 +283,12 @@ def main():
         check("오늘 요약에 횟수", "오늘 2번" in text(page, "#todaySum"), text(page, "#todaySum"))
         ago = page.locator("#todayLogList .log-time small").first.inner_text()
         check("경과 시간 표시", ("전" in ago) or ("방금" in ago), ago)
-        check("내 약에 오늘 1번·총 500mg", "오늘 1번" in text(page, "#medList") and "500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("오늘 약별 요약(하루 최대량)", page.locator("#todayTotals").is_visible() and "4,000mg 이내" in text(page, "#todayTotals"), text(page, "#todayTotals"))
+        row_time = page.locator("#todayLogList .log-row").first.locator(".log-time").inner_text()
+        check("오늘 목록에 먹은 시간(오전/오후)", ("오전" in row_time or "오후" in row_time) and ":" in row_time, row_time.replace("\n", " | "))
+        check("내 약에 최근 24시간 1번·500mg", "최근 24시간 1번" in text(page, "#medList") and "500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("최근 24시간 약별 요약(하루 최대량)", page.locator("#winTotals").is_visible() and "4,000mg 이내" in text(page, "#winTotals"), text(page, "#winTotals"))
+        check("최근 24시간 합계에 리셋 시각 안내", "리셋" in text(page, "#winTotals") and "뒤(" in text(page, "#winTotals"), text(page, "#winTotals"))
+        check("최근 24시간 카드에 먹은 시간", "오전" in text(page, "#winLogList") or "오후" in text(page, "#winLogList"), text(page, "#winLogList").replace("\n", " | "))
         shot(page, "07_home_with_tylenol_390.png")
 
         # ── 같은 날 여러 번 (2알) + 간격 경고 ──────
@@ -299,9 +307,8 @@ def main():
         page.wait_for_timeout(450)
         logs = store(page)["logs"].get(tylenol, [])
         check("2번째 기록 저장(수량 2)", len(logs) == 2 and logs[-1]["qty"] == 2, logs)
-        check("오늘 총량 1,500mg 표시", "1,500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("오늘 2번 표시", "오늘 2번" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("오늘 약별 요약(2번·총량)", "오늘 2번" in text(page, "#todayTotals") and "1,500mg" in text(page, "#todayTotals"), text(page, "#todayTotals"))
+        check("최근 24시간 2번·1,500mg 표시", "최근 24시간 2번 1,500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("최근 24시간 약별 요약(2번·총량)", "최근 24시간 2번" in text(page, "#winTotals") and "1,500mg" in text(page, "#winTotals"), text(page, "#winTotals"))
 
         # ── 하루 최대량 초과 경고 ─────────────────
         second_id = logs[-1]["id"]
@@ -312,15 +319,17 @@ def main():
         page.fill("#logDose", "4000mg")
         page.wait_for_timeout(200)
         check("하루 최대량 초과 경고", page.locator("#logWarn").is_visible() and "4,000mg" in text(page, "#logWarn"), text(page, "#logWarn"))
+        check("초과 경고에 최근 24시간 총량", "최근 24시간 총" in text(page, "#logWarn"), text(page, "#logWarn"))
         check("초과 경고 빨간 스타일", page.evaluate("document.getElementById('logWarn').classList.contains('over')"))
+        check("시트 실시간 합계 표시", "최근 24시간" in text(page, "#logTotal") and "4,000mg" in text(page, "#logTotal"), text(page, "#logTotal"))
         shot(page, "09_log_sheet_over_390.png")
         page.click("#logSave")
         page.wait_for_timeout(400)
         if page.locator("#confirmWrap").is_visible():
             page.click("#confirmOk")
             page.wait_for_timeout(450)
-        check("초과 저장되면 요약이 빨갛게 경고", "넘었어요" in text(page, "#todayTotals"), text(page, "#todayTotals"))
-        check("초과 경고 색상", page.evaluate("!!document.querySelector('#todayTotals .total-row.over')"))
+        check("초과 저장되면 요약이 빨갛게 경고", "넘었어요" in text(page, "#winTotals"), text(page, "#winTotals"))
+        check("초과 경고 색상", page.evaluate("!!document.querySelector('#winTotals .total-row.over')"))
         shot(page, "10_today_over_limit_390.png")
 
         page.click(f"#todayLogList .log-row[data-log='{second_id}']")
@@ -334,7 +343,7 @@ def main():
             page.wait_for_timeout(400)
         logs = store(page)["logs"].get(tylenol, [])
         check("기록 수정(용량 650mg)", logs[-1]["dose"] == "650mg", logs[-1])
-        check("수정 후 총량 1,800mg", "1,800mg" in text(page, "#todayTotals"), text(page, "#todayTotals"))
+        check("수정 후 총량 1,800mg", "1,800mg" in text(page, "#winTotals"), text(page, "#winTotals"))
 
         # ── 기록 상세 열기 + 삭제 + 되돌리기 ────────
         logs = store(page)["logs"].get(tylenol, [])
@@ -406,6 +415,19 @@ def main():
               text(page, "#dayLogList").replace("\n", " | "))
         check("달력 지난 날 has-other", "has-other" in (page.get_attribute(f"#calGrid [data-date='{yesterday}']", "class") or ""))
         shot(page, "12_day_sheet_filled_390.png")
+
+        # 어제 밤 복용이 아직 24시간 안이면 최근 24시간 목록·합산에 함께 보인다
+        now_kst = datetime.datetime.now(KST)
+        y_rec = datetime.datetime.combine(datetime.date.fromisoformat(yesterday), datetime.time(21, 10), tzinfo=KST)
+        if now_kst - y_rec < datetime.timedelta(hours=24):
+            check("최근 24시간 목록에 어제 밤 복용(어제 오후 9:10)", "어제 오후 9:10" in text(page, "#winLogList"),
+                  text(page, "#winLogList").replace("\n", " | "))
+            check("최근 24시간 합산에 어제 복용 포함(2,300mg)", "2,300mg" in text(page, "#winTotals"), text(page, "#winTotals"))
+            check("오늘 목록에는 어제 기록 없음", "어제" not in text(page, "#todayLogList"), text(page, "#todayLogList").replace("\n", " | "))
+        else:
+            check("24시간 지난 어제 복용은 목록에서 제외", "어제 오후 9:10" not in text(page, "#winLogList"),
+                  text(page, "#winLogList").replace("\n", " | "))
+            check("24시간 지난 어제 복용은 합산에서 제외(1,800mg)", "2,300mg" not in text(page, "#winTotals"), text(page, "#winTotals"))
 
         # 하루 상세에서 탈모약 지우기
         page.click("#dayHair [data-hair-del]")
@@ -625,6 +647,132 @@ def main():
         check("데스크톱 중앙 460px 카드", width <= 460, width)
         shot(dpage, "16_desktop_1280.png")
         check("콘솔 에러 0건(데스크톱)", len(derrors) == 0, derrors[:3])
+
+        # ── v2.1 최근 24시간 합산·자동 리셋 (시계 고정: 2026-12-09 15:00 KST) ──────
+        wctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        wpage = wctx.new_page()
+        wpage.set_default_timeout(8000)
+        wpage.clock.install(time=datetime.datetime(2026, 12, 9, 15, 0, 0, tzinfo=KST))
+        wpage.goto(base)
+        wpage.clock.run_for(500)
+
+        def seed(state_obj):
+            wpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+            wpage.reload()
+            wpage.clock.run_for(400)
+
+        tylenol_rec = lambda rid, d, at, qty: {
+            "id": rid, "d": d, "name": "타이레놀 500mg", "at": at, "dose": "500mg",
+            "qty": qty, "unit": "알", "memo": "", "cut": 0,
+        }
+        seed({
+            "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
+            "meds": {
+                "hair": {"id": "hair", "name": "탈모약", "kind": "daily", "dose": "1mg", "qty": 1,
+                         "unit": "알", "memo": "", "createdAt": "2026-12-07"},
+                "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                       "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4},
+            },
+            "logs": {"t1": [
+                # 꼭 24시간 전 간계 기록 — 합산에서 빠져야 한다
+                tylenol_rec("a0", "2026-12-08", "15:00", 1),
+                # 49시간 전 기록 — 합산에서 빠져야 한다
+                tylenol_rec("a1", "2026-12-07", "14:00", 4),
+                # 어제 밤 복용 — 아직 24시간 안
+                tylenol_rec("a2", "2026-12-08", "21:10", 2),
+                # 오늘 아침 복용
+                tylenol_rec("a3", "2026-12-09", "08:00", 1),
+            ]},
+        })
+
+        check("고정 시계: 오늘 목록 1줄(오늘 아침만)", wpage.locator("#todayLogList .log-row").count() == 1,
+              wpage.locator("#todayLogList .log-row").count())
+        check("고정 시계: 오늘 목록에 먹은 시간 오전 8:00", "오전 8:00" in text(wpage, "#todayLogList"),
+              text(wpage, "#todayLogList").replace("\n", " | "))
+        check("고정 시계: 오늘 목록에 경과 시간 7시간 전", "7시간 전" in text(wpage, "#todayLogList"),
+              text(wpage, "#todayLogList").replace("\n", " | "))
+        check("고정 시계: 최근 24시간 목록 2줄(오늘 아침 + 어제 밤)", wpage.locator("#winLogList .log-row").count() == 2,
+              wpage.locator("#winLogList .log-row").count())
+        check("고정 시계: 어제 밤 복용이 '어제 오후 9:10'", "어제 오후 9:10" in text(wpage, "#winLogList"),
+              text(wpage, "#winLogList").replace("\n", " | "))
+        check("고정 시계: 어제 밤 복용 경과 17시간 50분 전", "17시간 50분 전" in text(wpage, "#winLogList"),
+              text(wpage, "#winLogList").replace("\n", " | "))
+        check("고정 시계: 24시간 합산 1,500mg", "최근 24시간 2번 1,500mg" in text(wpage, "#winTotals"),
+              text(wpage, "#winTotals"))
+        check("고정 시계: 하루 한도 안내", "하루 4,000mg 이내" in text(wpage, "#winTotals"), text(wpage, "#winTotals"))
+        check("고정 시계: 리셋 시각 6시간 10분 뒤(오후 9:10) 1,000mg",
+              "6시간 10분 뒤" in text(wpage, "#winTotals") and "오후 9:10" in text(wpage, "#winTotals")
+              and "1,000mg 리셋" in text(wpage, "#winTotals"), text(wpage, "#winTotals"))
+        check("고정 시계: 꼭 24시간 전·49시간 전 기록은 합산 제외",
+              "3,500mg" not in text(wpage, "#winTotals") and "2,000mg" not in text(wpage, "#winTotals")
+              and "최근 24시간 3번" not in text(wpage, "#winTotals"), text(wpage, "#winTotals"))
+        check("고정 시계: 49시간 전 기록은 목록에도 없음", "12월 7일" not in text(wpage, "#winLogList"),
+              text(wpage, "#winLogList").replace("\n", " | "))
+        check("고정 시계: 내 약에 최근 24시간 2번 1,500mg", "최근 24시간 2번 1,500mg" in text(wpage, "#medList"),
+              text(wpage, "#medList").replace("\n", " | "))
+        wpage.screenshot(path=os.path.join(OUT, "17_win_24h_390.png"))
+
+        # ── 기록 시트: 입력 시각 기준 24시간 합계·경고 ──────────────
+        wpage.click(".med-rec[data-rec='t1']")
+        wpage.clock.run_for(300)
+        check("시트: 최근 24시간 합계(기존 1,500 + 이번 500)", "최근 24시간 2,000mg / 하루 4,000mg" in text(wpage, "#logTotal"),
+              text(wpage, "#logTotal"))
+        check("시트: 어제 복용 포함 안내", "어제 오후 9:10 복용 포함" in text(wpage, "#logTotal"), text(wpage, "#logTotal"))
+        check("시트: 한도 안이면 경고 없음", wpage.locator("#logWarn").is_hidden())
+        wpage.fill("#logDose", "3000mg")
+        wpage.clock.run_for(200)
+        check("시트: 24시간 초과 경고", wpage.locator("#logWarn").is_visible() and "최근 24시간 총 4,500mg" in text(wpage, "#logWarn"),
+              text(wpage, "#logWarn"))
+        check("시트: 초과 시 합계도 빨갛게", wpage.evaluate("document.getElementById('logTotal').classList.contains('over')"))
+        wpage.fill("#logDate", "2026-12-06")
+        wpage.fill("#logTime", "12:00")
+        wpage.fill("#logDose", "500mg")
+        wpage.clock.run_for(200)
+        check("시트: 다른 날 기준이면 그 시점 24시간으로 경고 없음", wpage.locator("#logWarn").is_hidden(),
+              text(wpage, "#logWarn"))
+        check("시트: 다른 날 기준 합계는 이번 복용만", "최근 24시간 500mg / 하루 4,000mg" in text(wpage, "#logTotal"),
+              text(wpage, "#logTotal"))
+        wpage.click("#logClose")
+        wpage.clock.run_for(300)
+
+        # ── 첫 복용에서 24시간이 지나면 자동 리셋 ─────────────────
+        wpage.clock.fast_forward("06:30:00")
+        wpage.clock.run_for(200)
+        check("리셋: 21:30 → 어제 밤 복용이 목록에서 빠짐", wpage.locator("#winLogList .log-row").count() == 1,
+              wpage.locator("#winLogList .log-row").count())
+        check("리셋: 21:30 → 합계 500mg으로 줄어듦", "최근 24시간 1번 500mg" in text(wpage, "#winTotals"), text(wpage, "#winTotals"))
+        check("리셋: 다음 만료 10시간 30분 뒤(내일 오전 8:00) 500mg",
+              "10시간 30분 뒤" in text(wpage, "#winTotals") and "내일 오전 8:00" in text(wpage, "#winTotals")
+              and "500mg 리셋" in text(wpage, "#winTotals"), text(wpage, "#winTotals"))
+        check("리셋: 오늘 아침 복용은 그대로 남음", "오전 8:00" in text(wpage, "#winLogList"),
+              text(wpage, "#winLogList").replace("\n", " | "))
+        wpage.screenshot(path=os.path.join(OUT, "18_win_after_expiry_390.png"))
+
+        # 하루 더 지나면 24시간 안 기록이 없어 0으로 리셋
+        wpage.clock.fast_forward("11:00:00")
+        wpage.clock.run_for(200)
+        check("리셋: 다음 날 08:30 → 24시간 안 기록 없음", "아직 없어요" == text(wpage, "#winSum"), text(wpage, "#winSum"))
+        check("리셋: 합계 카드 숨김", wpage.locator("#winTotals").is_hidden())
+        check("리셋: 내 약도 기록 없음으로", "최근 24시간 기록 없음" in text(wpage, "#medList"),
+              text(wpage, "#medList").replace("\n", " | "))
+        check("리셋: 오늘 목록도 비움", "아직 기록이 없어요" in text(wpage, "#todaySum"), text(wpage, "#todaySum"))
+        check("리셋: 날짜 지나면 탈모약은 다시 '아직 안 먹었어요'", text(wpage, "#doseStatus") == "아직 안 먹었어요",
+              text(wpage, "#doseStatus"))
+        check("달력: 지난 날 다른 약 표시는 그대로", "has-other" in (wpage.get_attribute("#calGrid [data-date='2026-12-09']", "class") or ""))
+
+        # 탈모약 '오늘 복용 완료'는 날짜 기준 그대로
+        wpage.click("#takeBtn")
+        wpage.clock.run_for(300)
+        check("탈모약 날짜 기준 복용 완료 유지", text(wpage, "#doseStatus") == "오늘 몫 챙겼어요", text(wpage, "#doseStatus"))
+        check("탈모약 복용도 24시간 목록에 시간과 함께", "탈모약" in text(wpage, "#winLogList") and "오전 8:30" in text(wpage, "#winLogList"),
+              text(wpage, "#winLogList").replace("\n", " | "))
+        wctx.close()
 
         browser.close()
 
