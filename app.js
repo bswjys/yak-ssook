@@ -1,6 +1,9 @@
-/* 약쏘옥 v2.3 · 탈모약 + 다른 약 복용 기록
- * - 모든 기록은 이 브라우저의 localStorage('yak-ssook.v1' 키 · 스키마 v2)에만 저장한다.
- * - 키 이름은 v1 그대로 두어, 이미 저장된 탈모약 기록을 옮기지 않고 그대로 읽는다.
+/* 약쏘옥 v2.5 · 나 · 아내 약 복용 기록
+ * - 모든 기록은 이 브라우저의 localStorage에만 저장한다. 외부 전송 없음.
+ * - v2.5: 「나」·「아내」 프로필을 나눠 각자 meds·logs·dailyMedId 를 따로 가진다.
+ *   「나」는 기존 키 yak-ssook.v1 그대로(이미 저장된 기록을 옮기지 않고 그대로 읽는다),
+ *   「아내」는 yak-ssook.wife, 지금 고른 사람은 yak-ssook.active 에 남긴다.
+ *   홈의 「남은 약」 카드는 없애고, 재고·리필 값은 예전 데이터 호환을 위해 속으로만 남긴다.
  * - 개인정보·실명 없음. 외부 전송 없음.
  * - v2.1: 용량을 적은 약은 '오늘 0시'가 아니라 먹은 시각 기준 최근 24시간 합산.
  *   첫 복용 시점에서 24시간이 지나면 그 기록은 합산에서 자동으로 빠진다(리셋).
@@ -18,9 +21,11 @@
   'use strict';
 
   const KEY = 'yak-ssook.v1';
+  const WIFE_KEY = 'yak-ssook.wife';
+  const ACTIVE_KEY = 'yak-ssook.active';
+  const WHO = { me: '나', wife: '아내' };
   const HAIR = 'hair';
   const UNITS = ['알', '정', '포', 'ml'];
-  const LOW_STOCK = 7;
   const MAX_STOCK = 9999;
   const MIN_MONTHS_BACK = 24;
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -53,15 +58,10 @@
     doseDone: $('doseDone'),
     doneTime: $('doneTime'),
     undoToday: $('undoToday'),
-    stockMedName: $('stockMedName'),
-    stockNum: $('stockNum'),
-    stockUnit: $('stockUnit'),
-    stockBar: $('stockBar'),
-    stockFill: $('stockFill'),
-    stockMeta: $('stockMeta'),
-    stockAlert: $('stockAlert'),
-    stockAlertTxt: $('stockAlertTxt'),
-    refillBtn: $('refillBtn'),
+    heroAddBtn: $('heroAddBtn'),
+    doseWho: $('doseWho'),
+    whoMe: $('whoMe'),
+    whoWife: $('whoWife'),
     todaySum: $('todaySum'),
     todayLogList: $('todayLogList'),
     todayNote: $('todayNote'),
@@ -72,6 +72,7 @@
     winBar: $('winBar'),
     winBarTotal: $('winBarTotal'),
     winBarBody: $('winBarBody'),
+    medsKicker: $('medsKicker'),
     medsSub: $('medsSub'),
     medList: $('medList'),
     addMedBtn: $('addMedBtn'),
@@ -82,6 +83,7 @@
     monthLabel: $('monthLabel'),
     calTitle: $('calTitle'),
     calGrid: $('calGrid'),
+    lgHero: $('lgHero'),
     prevMonth: $('prevMonth'),
     nextMonth: $('nextMonth'),
     backupBtn: $('backupBtn'),
@@ -96,17 +98,9 @@
     importText: $('importText'),
     pasteBtn: $('pasteBtn'),
     textImportBtn: $('textImportBtn'),
-    stockWrap: $('stockWrap'),
-    stockTitle: $('stockTitle'),
-    stockDesc: $('stockDesc'),
-    stockClose: $('stockClose'),
-    stockSave: $('stockSave'),
-    stockInput: $('stockInput'),
-    stockInputUnit: $('stockInputUnit'),
-    stockPreview: $('stockPreview'),
-    refillLog: $('refillLog'),
     medWrap: $('medWrap'),
     medTitle: $('medTitle'),
+    medWho: $('medWho'),
     medClose: $('medClose'),
     medSave: $('medSave'),
     medPresets: $('medPresets'),
@@ -136,10 +130,6 @@
     medQtyMinus: $('medQtyMinus'),
     medQtyPlus: $('medQtyPlus'),
     medUnit: $('medUnit'),
-    medStockBox: $('medStockBox'),
-    medStockInput: $('medStockInput'),
-    medStockRefill: $('medStockRefill'),
-    medStockUnit: $('medStockUnit'),
     medMemo: $('medMemo'),
     medHint: $('medHint'),
     medDelete: $('medDelete'),
@@ -147,6 +137,7 @@
     logTitle: $('logTitle'),
     logClose: $('logClose'),
     logSave: $('logSave'),
+    logWho: $('logWho'),
     logMedName: $('logMedName'),
     logMedSub: $('logMedSub'),
     logDate: $('logDate'),
@@ -171,6 +162,7 @@
     dayTitle: $('dayTitle'),
     dayClose: $('dayClose'),
     daySub: $('daySub'),
+    dayWho: $('dayWho'),
     dayHair: $('dayHair'),
     dayLogList: $('dayLogList'),
     dayMedChips: $('dayMedChips'),
@@ -353,18 +345,27 @@
     return { id: HAIR, name: '탈모약', kind: 'daily', dose: '1mg', qty: 1, unit: '알', memo: '', pinned: true, trackDose: false, createdAt: todayISO() };
   }
 
-  function blank() {
+  function blankProfile(hero) {
     return {
-      v: 2,
+      v: 3,
       stock: null,
       cap: 90,
       doses: {},
       refills: [],
       startedOn: todayISO(),
-      meds: { [HAIR]: hairMed() },
+      meds: hero ? { [HAIR]: hairMed() } : {},
       logs: {},
+      dailyMedId: hero ? HAIR : null,
       updatedAt: new Date().toISOString()
     };
+  }
+
+  /* 이 프로필의 원터치 카드에 쓸 「매일 먹는 약」 고르기 */
+  function pickDailyId(meds, want, hero) {
+    if (want && meds[want] && meds[want].kind === 'daily') return want;
+    if (hero && meds[HAIR] && meds[HAIR].kind === 'daily') return HAIR;
+    const first = Object.keys(meds).find((id) => meds[id] && meds[id].kind === 'daily');
+    return first || null;
   }
 
   function normalizeMed(raw, fallbackId) {
@@ -422,7 +423,7 @@
     };
   }
 
-  function normalize(raw) {
+  function normalizeProfile(raw, opts = {}) {
     const src = raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)
       ? raw.data
       : raw;
@@ -487,7 +488,7 @@
       const med = normalizeMed(rawMeds[id], id);
       if (med) meds[med.id] = med;
     });
-    if (!meds[HAIR]) meds[HAIR] = hairMed();
+    if (opts.hero && !meds[HAIR]) meds[HAIR] = hairMed();
 
     /* 다른 약 복용 기록 */
     const logs = {};
@@ -503,44 +504,95 @@
     if (keys[0] && keys[0] < startedOn) startedOn = keys[0];
     if (startedOn > todayISO()) startedOn = keys[0] || todayISO();
 
-    return { v: 2, stock, cap, doses, refills, startedOn, meds, logs, updatedAt: new Date().toISOString() };
+    return {
+      v: 3,
+      stock,
+      cap,
+      doses,
+      refills,
+      startedOn,
+      meds,
+      logs,
+      dailyMedId: pickDailyId(meds, src.dailyMedId, Boolean(opts.hero)),
+      updatedAt: new Date().toISOString()
+    };
   }
 
-  let state = load();
+  /* 백업 JSON → { active, profiles: { me, wife } }
+   * - v3(나·아내) 백업: 두 프로필을 그대로
+   * - v1(탈모약만)·v2 백업: 「나」 프로필로 읽고 「아내」는 빈 상태로
+   */
+  function normalizeDoc(raw) {
+    const src = raw && typeof raw === 'object' && raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)
+      ? raw.data
+      : raw;
+    const hasProfiles = src && typeof src === 'object' && !Array.isArray(src)
+      && src.profiles && typeof src.profiles === 'object';
+    if (hasProfiles) {
+      if (!src.profiles.me) throw new Error('not-yak-ssook');
+      return {
+        active: src.active === 'wife' ? 'wife' : 'me',
+        profiles: {
+          me: normalizeProfile(src.profiles.me, { hero: true }),
+          wife: src.profiles.wife ? normalizeProfile(src.profiles.wife, { hero: false }) : blankProfile(false)
+        }
+      };
+    }
+    return {
+      active: 'me',
+      profiles: { me: normalizeProfile(src, { hero: true }), wife: blankProfile(false) }
+    };
+  }
 
-  function load() {
-    let raw = null;
+  let profiles;
+  let active;
+  let state;
+
+  function readRaw(key) {
+    try { return localStorage.getItem(key); } catch (_) { return null; }
+  }
+
+  function loadProfile(key, opts) {
+    const raw = readRaw(key);
+    if (!raw) return blankProfile(Boolean(opts.hero));
     try {
-      raw = localStorage.getItem(KEY);
-      if (!raw) return blank();
       const parsed = JSON.parse(raw);
-      const next = normalize(parsed);
-      /* v1(탈모약만 있던 시절) 기록은 읽는 순간 v2 모양으로 한 번 저장해 둔다 */
+      const next = normalizeProfile(parsed, opts);
+      /* v1(탈모약만)·v2 데이터는 읽는 순간 지금 모양으로 한 번 저장해 둔다 */
       const inner = parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
       const rawV = inner && typeof inner === 'object' && inner.v ? Number(inner.v) : 1;
-      if (rawV !== 2) {
-        try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (_) { /* 저장 실패해도 화면은 띄운다 */ }
+      if (rawV !== 3) {
+        try { localStorage.setItem(key, JSON.stringify(next)); } catch (_) { /* 저장 실패해도 화면은 띄운다 */ }
       }
       return next;
     } catch (err) {
-      if (raw) {
-        try { localStorage.setItem(`${KEY}.broken.${Date.now()}`, raw); } catch (_) { /* ignore */ }
-      }
-      return blank();
+      try { localStorage.setItem(`${key}.broken.${Date.now()}`, raw); } catch (_) { /* ignore */ }
+      return blankProfile(Boolean(opts.hero));
     }
   }
+
+  profiles = {
+    me: loadProfile(KEY, { hero: true }),
+    wife: loadProfile(WIFE_KEY, { hero: false })
+  };
+  active = readRaw(ACTIVE_KEY) === 'wife' ? 'wife' : 'me';
+  state = profiles[active];
 
   function save() {
     state.updatedAt = new Date().toISOString();
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(KEY, JSON.stringify(profiles.me));
+      localStorage.setItem(WIFE_KEY, JSON.stringify(profiles.wife));
+      localStorage.setItem(ACTIVE_KEY, active);
     } catch (err) {
       showToast('폰 저장 공간이 부족해 기록을 저장하지 못했어요');
     }
   }
 
   /* ── 약·기록 도우미 ───────────────────────── */
-  const hair = () => state.meds[HAIR] || (state.meds[HAIR] = hairMed());
+  /* 지금 고른 사람의 원터치 카드 약 = 그 프로필의 「매일 먹는 약」(dailyMedId) */
+  const heroId = () => (state.dailyMedId && state.meds[state.dailyMedId] ? state.dailyMedId : null);
+  const heroMed = () => { const id = heroId(); return id ? state.meds[id] : null; };
 
   function getStock(med) {
     if (!med) return null;
@@ -551,14 +603,39 @@
     if (med.id === HAIR) { state.stock = n; return; }
     med.stock = n;
   }
-  function getCap(med) {
-    if (med.id === HAIR) return state.cap || 90;
-    return finite(med.cap) ? med.cap : 90;
+
+  /* 원터치 카드 약을 바꿀 때, 앞 약의 하루 기록은 「다른 약 기록」으로 옮겨 이름·용량을 잃지 않게 한다 */
+  function archiveHeroDoses() {
+    const id = heroId();
+    const med = heroMed();
+    if (!id || !med) return;
+    const dates = Object.keys(state.doses);
+    if (!dates.length) return;
+    if (!state.logs[id]) state.logs[id] = [];
+    dates.forEach((d) => {
+      const r = state.doses[d];
+      if (!r) return;
+      state.logs[id].push({
+        id: `d:${d}`,
+        d,
+        name: med.name,
+        at: r.at || null,
+        dose: r.dose || med.dose,
+        qty: r.qty != null ? r.qty : med.qty,
+        unit: r.unit || med.unit,
+        memo: r.memo || '',
+        cut: r.cut || 0
+      });
+    });
+    state.doses = {};
+    state.logs[id].sort(cmpRec);
   }
-  function getRefills(med) {
-    if (med.id === HAIR) return state.refills;
-    if (!Array.isArray(med.refills)) med.refills = [];
-    return med.refills;
+
+  function setHero(id) {
+    const next = id && state.meds[id] ? id : null;
+    if (next === heroId()) return;
+    archiveHeroDoses();
+    state.dailyMedId = next;
   }
 
   function pillsFor(qty) {
@@ -574,12 +651,13 @@
     return String(a.id) < String(b.id) ? -1 : 1;
   }
 
-  function hairRecord(dateKey) {
+  function heroRecord(dateKey) {
+    const id = heroId();
+    const med = heroMed();
     const r = state.doses[dateKey];
-    if (!r) return null;
-    const med = hair();
+    if (!id || !med || !r) return null;
     return {
-      medId: HAIR,
+      medId: id,
       id: `h:${dateKey}`,
       d: dateKey,
       name: med.name,
@@ -593,15 +671,15 @@
   }
 
   function medRecords(medId) {
-    if (medId === HAIR) {
-      return Object.keys(state.doses).map(hairRecord).filter(Boolean).sort(cmpRec);
+    if (medId && medId === heroId()) {
+      return Object.keys(state.doses).map(heroRecord).filter(Boolean).sort(cmpRec);
     }
     return (state.logs[medId] || []).slice().sort(cmpRec);
   }
 
   function dayRecords(dateKey) {
     const out = [];
-    const h = hairRecord(dateKey);
+    const h = heroRecord(dateKey);
     if (h) out.push(h);
     Object.keys(state.logs).forEach((medId) => {
       (state.logs[medId] || []).forEach((r) => {
@@ -613,7 +691,9 @@
 
   /* 날짜 구분 없이 모든 복용 기록(오래된 순) */
   function allRecords() {
-    const out = medRecords(HAIR).slice();
+    const out = [];
+    const hid = heroId();
+    if (hid) medRecords(hid).forEach((r) => out.push(r));
     Object.keys(state.logs).forEach((medId) => {
       (state.logs[medId] || []).forEach((r) => out.push(Object.assign({ medId }, r)));
     });
@@ -631,21 +711,20 @@
     return (med && med.name) || rec.name || '지운 약';
   }
 
-  function otherLogCount() {
-    return Object.keys(state.logs).reduce((n, id) => n + (state.logs[id] || []).length, 0);
-  }
 
-  /* ── 탈모약 하루 기록 쓰기 ───────────────────────── */
-  function writeHairDose(dateKey, data) {
-    const med = hair();
+  /* ── 원터치 카드 약의 하루 기록 쓰기 ───────────────────────── */
+  function writeHeroDose(dateKey, data) {
+    const med = heroMed();
+    if (!med) return null;
     const prev = state.doses[dateKey] || null;
     const qty = data.qty != null ? data.qty : (prev && prev.qty != null ? prev.qty : med.qty);
     const pills = pillsFor(qty);
     let cut = 0;
-    if (typeof state.stock === 'number') {
-      const avail = state.stock + (prev ? (prev.cut || 0) : 0);
+    const stock = getStock(med);
+    if (typeof stock === 'number') {
+      const avail = stock + (prev ? (prev.cut || 0) : 0);
       cut = Math.min(pills, Math.max(0, avail));
-      state.stock = clamp(avail - cut, 0, MAX_STOCK);
+      setStockOf(med, clamp(avail - cut, 0, MAX_STOCK));
     }
     const rec = {
       at: data.at === undefined ? (prev ? prev.at : null) : data.at,
@@ -661,22 +740,26 @@
     return rec;
   }
 
-  function deleteHairDose(dateKey) {
+  function deleteHeroDose(dateKey) {
     const prev = state.doses[dateKey];
     if (!prev) return null;
     delete state.doses[dateKey];
-    if (typeof state.stock === 'number' && prev.cut) {
-      state.stock = clamp(state.stock + prev.cut, 0, MAX_STOCK);
+    const med = heroMed();
+    if (med && prev.cut) {
+      const stock = getStock(med);
+      if (typeof stock === 'number') setStockOf(med, clamp(stock + prev.cut, 0, MAX_STOCK));
     }
     save();
     return prev;
   }
 
-  function restoreHairDose(dateKey, rec) {
+  function restoreHeroDose(dateKey, rec) {
     if (!rec || state.doses[dateKey]) return;
     state.doses[dateKey] = Object.assign({}, rec);
-    if (typeof state.stock === 'number' && rec.cut) {
-      state.stock = clamp(state.stock - rec.cut, 0, MAX_STOCK);
+    const med = heroMed();
+    if (med && rec.cut) {
+      const stock = getStock(med);
+      if (typeof stock === 'number') setStockOf(med, clamp(stock - rec.cut, 0, MAX_STOCK));
     }
     save();
   }
@@ -753,17 +836,20 @@
     save();
   }
 
-  /* ── 탈모약 오늘 ───────────────────────── */
+  /* ── 원터치 카드 오늘 ───────────────────────── */
   function takeToday() {
+    const med = heroMed();
+    if (!med) {
+      openMedSheet(null, { kind: 'daily' });
+      showToast(`${WHO[active]} · 매일 먹는 약을 먼저 담아 주세요`);
+      return;
+    }
     const key = todayISO();
     if (state.doses[key]) return;
-    const med = hair();
-    writeHairDose(key, { at: nowHM(), dose: med.dose, qty: med.qty, unit: med.unit, memo: '' });
-    const cut = state.doses[key] ? (state.doses[key].cut || 0) : 0;
+    writeHeroDose(key, { at: nowHM(), dose: med.dose, qty: med.qty, unit: med.unit, memo: '' });
     renderAll();
-    showToast(
-      cut ? `오늘 복용 완료 · 남은 약 ${cut}알 줄었어요` : '오늘 복용 완료로 기록했어요',
-      { action: { label: '되돌리기', run: () => { deleteHairDose(key); renderAll(); showToast('오늘 기록을 취소했어요'); } } }
+    showToast('오늘 복용 완료로 기록했어요',
+      { action: { label: '되돌리기', run: () => { deleteHeroDose(key); renderAll(); showToast('오늘 기록을 취소했어요'); } } }
     );
   }
 
@@ -771,10 +857,10 @@
     const key = todayISO();
     const rec = state.doses[key] ? Object.assign({}, state.doses[key]) : null;
     if (!rec) return;
-    deleteHairDose(key);
+    deleteHeroDose(key);
     renderAll();
     showToast('오늘 기록을 취소했어요', {
-      action: { label: '되돌리기', run: () => { restoreHairDose(key, rec); renderAll(); showToast('다시 복용 완료로 돌렸어요'); } }
+      action: { label: '되돌리기', run: () => { restoreHeroDose(key, rec); renderAll(); showToast('다시 복용 완료로 돌렸어요'); } }
     });
   }
 
@@ -813,8 +899,8 @@
   let view = { y: new Date().getFullYear(), m: new Date().getMonth() };
 
   function renderAll() {
-    renderHairToday();
-    renderStock();
+    renderWho();
+    renderHero();
     renderToday();
     renderWin();
     renderMeds();
@@ -823,11 +909,54 @@
     renderBackupInfo();
   }
 
-  function renderHairToday() {
-    const med = hair();
+  /* 나 · 아내 세그먼트와 화면 곳곳의 대상 표시 */
+  function renderWho() {
+    [[el.whoMe, 'me'], [el.whoWife, 'wife']].forEach(([btn, who]) => {
+      if (!btn) return;
+      const on = active === who;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (el.doseWho) el.doseWho.textContent = WHO[active];
+    if (el.medsKicker) el.medsKicker.textContent = active === 'wife' ? '아내 약' : '내 약';
+    if (el.logWho) el.logWho.textContent = WHO[active];
+    if (el.dayWho) el.dayWho.textContent = WHO[active];
+  }
+
+  function setWho(who) {
+    if (who !== 'me' && who !== 'wife') return;
+    if (who === active) return;
+    active = who;
+    state = profiles[active];
+    view = { y: new Date().getFullYear(), m: new Date().getMonth() };
+    dayKey = todayISO();
+    try { localStorage.setItem(ACTIVE_KEY, active); } catch (_) { /* ignore */ }
+    renderAll();
+    showToast(active === 'wife' ? '아내 약으로 바꿨어요' : '내 약으로 바꽨어요');
+  }
+
+  function renderHero() {
+    const med = heroMed();
     const key = todayISO();
-    const rec = hairRecord(key);
+    const rec = heroRecord(key);
     el.todayLabel.textContent = fmtDateLong(new Date());
+
+    if (!med) {
+      el.doseCard.classList.remove('is-done');
+      el.doseCard.classList.add('is-none');
+      el.doseAction.hidden = false;
+      el.doseDone.hidden = true;
+      el.takeBtn.hidden = true;
+      el.heroAddBtn.hidden = false;
+      el.doseStatus.textContent = '등록된 매일 약이 없어요';
+      el.doseMeta.textContent = `${WHO[active]} · 약을 담으면 여기서 한 번에 기록해요`;
+      el.doseHint.textContent = '「매일 먹는 약」으로 담으면 원터치 버튼이 생겨요';
+      return;
+    }
+
+    el.doseCard.classList.remove('is-none');
+    el.takeBtn.hidden = false;
+    el.heroAddBtn.hidden = true;
     el.takeBtn.querySelector('.take-label').textContent = `오늘 ${med.name} 먹었어요`;
 
     if (rec) {
@@ -836,67 +965,14 @@
       el.doseDone.hidden = false;
       el.doseStatus.textContent = '오늘 몫 챙겼어요';
       el.doseMeta.textContent = `${rec.dose || '용량 미입력'} · ${fmtQty(rec.qty, rec.unit)}`;
-      let text = rec.at ? `${fmtTime(rec.at)}에 기록했어요` : '오늘 기록했어요';
-      if (rec.cut && typeof state.stock === 'number') text += ` · ${state.stock}알 남음`;
-      el.doneTime.textContent = text;
+      el.doneTime.textContent = rec.at ? `${fmtTime(rec.at)}에 기록했어요` : '오늘 기록했어요';
     } else {
       el.doseCard.classList.remove('is-done');
       el.doseAction.hidden = false;
       el.doseDone.hidden = true;
       el.doseStatus.textContent = '아직 안 먹었어요';
       el.doseMeta.textContent = `${med.dose || '용량 미입력'} · ${fmtQty(med.qty, med.unit)}`;
-      el.doseHint.textContent = typeof state.stock === 'number'
-        ? `누르면 오늘 복용이 기록되고, 남은 약이 ${pillsFor(med.qty)}알 줄어요`
-        : '누르면 오늘 복용이 기록돼요 · 남은 약은 약 채우기에서 맞춰요';
-    }
-  }
-
-  function renderStock() {
-    const med = hair();
-    const s = state.stock;
-    el.stockMedName.textContent = med.name;
-    el.stockUnit.textContent = '알';
-    if (typeof s === 'number') {
-      el.stockNum.textContent = s.toLocaleString('ko-KR');
-      el.stockNum.classList.remove('is-empty');
-      el.stockUnit.hidden = false;
-      const cap = Math.max(state.cap || 0, s, 1);
-      const pct = clamp(Math.round((s / cap) * 100), 0, 100);
-      el.stockFill.style.width = `${pct}%`;
-      el.stockFill.classList.toggle('low', s <= LOW_STOCK);
-      el.stockBar.setAttribute('aria-valuenow', String(pct));
-      el.stockBar.setAttribute('aria-valuetext', `${s}알 남음`);
-
-      const last = state.refills[state.refills.length - 1];
-      const per = pillsFor(med.qty);
-      const left = per === 1 ? `약 ${s}일치 남았어요` : `약 ${Math.floor(s / per)}번분(${s}알) 남았어요`;
-      if (s === 0) {
-        el.stockMeta.textContent = '남은 약이 없어요 · 약을 채워 주세요';
-      } else if (last) {
-        const sign = last.amount > 0 ? '+' : '';
-        el.stockMeta.textContent = `${left} · 마지막 리필 ${fmtMD(last.at)} ${sign}${last.amount}알`;
-      } else {
-        el.stockMeta.textContent = `${left} · 먹을 때마다 ${per}알씩 줄어요`;
-      }
-
-      el.stockAlert.hidden = s > LOW_STOCK;
-      el.stockAlert.classList.toggle('is-out', s === 0);
-      el.stockAlertTxt.textContent = s === 0
-        ? '약이 다 떨어졌어요. 지금 채워 주세요.'
-        : `${s}알 남음 · 처방전 받을 때가 다가와요`;
-      el.refillBtn.textContent = '약 채우기';
-    } else {
-      el.stockNum.textContent = '—';
-      el.stockNum.classList.add('is-empty');
-      el.stockUnit.hidden = true;
-      el.stockFill.style.width = '0%';
-      el.stockFill.classList.remove('low');
-      el.stockBar.setAttribute('aria-valuenow', '0');
-      el.stockBar.setAttribute('aria-valuetext', '남은 약 미설정');
-      el.stockMeta.textContent = `처방받은 ${med.unit || '알'} 수를 넣어 두면 먹을 때마다 ${pillsFor(med.qty)}알씩 줄어요`;
-      el.stockAlert.hidden = true;
-      el.stockAlert.classList.remove('is-out');
-      el.refillBtn.textContent = '알 수 입력';
+      el.doseHint.textContent = '누르면 오늘 복용이 기록돼요';
     }
   }
 
@@ -1155,9 +1231,9 @@
     const all = medRecords(med.id);
     const last = all[all.length - 1];
 
-    /* 매일 먹는 대표 약은 날짜(오늘) 기준 그대로 */
-    if (med.id === HAIR) {
-      const today = hairRecord(todayISO());
+    /* 원터치 카드에 올라간 약은 날짜(오늘) 기준 그대로 */
+    if (med.id === heroId()) {
+      const today = heroRecord(todayISO());
       if (today) {
         return today.at
           ? `오늘 복용 · ${stampOf(today, now)} (${agoText(today)})`
@@ -1183,15 +1259,15 @@
   }
 
   function renderMeds() {
-    const ids = [HAIR].concat(Object.keys(state.meds).filter((id) => id !== HAIR));
+    const hid = heroId();
+    const ids = (hid ? [hid] : []).concat(Object.keys(state.meds).filter((id) => id !== hid));
     const frag = document.createDocumentFragment();
 
     ids.forEach((id) => {
       const med = state.meds[id];
       if (!med) return;
-      const stock = getStock(med);
       const wrap = document.createElement('div');
-      wrap.className = 'med-row' + (id === HAIR ? ' is-hair' : '');
+      wrap.className = 'med-row' + (id === hid ? ' is-hero' : '');
 
       const main = document.createElement('button');
       main.type = 'button';
@@ -1208,10 +1284,10 @@
       tag.className = 'tag' + (med.kind === 'daily' ? ' daily' : '');
       tag.textContent = med.kind === 'daily' ? '매일' : '어쩌다';
       line1.appendChild(tag);
-      if (id === HAIR) {
+      if (id === hid) {
         const base = document.createElement('span');
         base.className = 'tag basic';
-        base.textContent = '기본';
+        base.textContent = med.kind === 'daily' ? '원터치' : '기본';
         line1.appendChild(base);
       }
       if (med.trackDose) {
@@ -1223,9 +1299,7 @@
 
       const line2 = document.createElement('span');
       line2.className = 'med-line2';
-      const bits = [`${med.dose || '용량 미입력'} · ${fmtQty(med.qty, med.unit)}`];
-      if (typeof stock === 'number') bits.push(`남은 ${stock}${med.unit === 'ml' ? 'ml' : '알'}`);
-      line2.textContent = bits.join(' · ');
+      line2.textContent = `${med.dose || '용량 미입력'} · ${fmtQty(med.qty, med.unit)}`;
 
       const line3 = document.createElement('span');
       line3.className = 'med-line3';
@@ -1247,11 +1321,17 @@
       frag.appendChild(wrap);
     });
 
+    if (!ids.length) {
+      const p = document.createElement('p');
+      p.className = 'empty-note';
+      p.textContent = '아직 담은 약이 없어요 · ＋ 약 추가로 담아 주세요.';
+      frag.appendChild(p);
+    }
     el.medList.replaceChildren(frag);
     const count = Object.keys(state.meds).length;
-    el.medsSub.textContent = count > 1
-      ? `${count}종 · 먹는 약마다 용량을 적어 두세요`
-      : '먹는 약마다 용량을 적어 두세요';
+    el.medsSub.textContent = count === 0
+      ? '＋ 약 추가로 먹는 약을 담아 주세요'
+      : (count > 1 ? `${count}종 · 먹는 약마다 용량을 적어 두세요` : '먹는 약마다 용량을 적어 두세요');
   }
 
   function renderStats() {
@@ -1269,6 +1349,11 @@
     const now = new Date();
     const { y, m } = view;
     el.calTitle.textContent = `${y}년 ${m + 1}월`;
+    const heroName = heroMed() ? heroMed().name : null;
+    if (el.lgHero) {
+      el.lgHero.textContent = heroName || '매일 약';
+      el.lgHero.classList.toggle('off', !heroName);
+    }
 
     const minLimit = new Date(now.getFullYear(), now.getMonth() - MIN_MONTHS_BACK, 1);
     el.prevMonth.disabled = monthIndex(y, m) <= monthIndex(minLimit.getFullYear(), minLimit.getMonth());
@@ -1307,7 +1392,7 @@
       if (future) btn.disabled = true;
       btn.dataset.date = key;
       btn.setAttribute('aria-pressed', taken ? 'true' : 'false');
-      btn.setAttribute('aria-label', `${m + 1}월 ${d}일${isToday ? ' 오늘' : ''}${taken ? ' · 탈모약 복용' : ''}${others ? ' · 다른 약 기록' : ''}${future ? ' · 아직 오지 않음' : ''}`);
+      btn.setAttribute('aria-label', `${m + 1}월 ${d}일${isToday ? ' 오늘' : ''}${taken && heroName ? ` · ${heroName} 복용` : ''}${others ? ' · 다른 약 기록' : ''}${future ? ' · 아직 오지 않음' : ''}`);
 
       const inner = document.createElement('span');
       inner.className = 'cal-d';
@@ -1325,14 +1410,17 @@
   }
 
   function renderBackupInfo() {
-    const days = Object.keys(state.doses).length;
-    const others = otherLogCount();
-    const medCount = Object.keys(state.meds).length;
-    if (!days && !others) {
-      el.backupInfo.textContent = '아직 복용 기록이 없어요';
-      return;
-    }
-    el.backupInfo.textContent = `탈모약 ${days}일 · 다른 약 ${others}건 · 약 ${medCount}종`;
+    if (!el.backupInfo) return;
+    const line = (p, label) => {
+      const days = Object.keys(p.doses).length;
+      const others = Object.keys(p.logs).reduce((n, id) => n + (p.logs[id] || []).length, 0);
+      const meds = Object.keys(p.meds).length;
+      if (!days && !others && !meds) return `${label} : 기록 없음`;
+      const hid = p.dailyMedId && p.meds[p.dailyMedId] ? p.dailyMedId : null;
+      const heroName = hid ? p.meds[hid].name : '매일 약';
+      return `${label} : ${heroName} ${days}일 · 다른 약 ${others}건 · 약 ${meds}종`;
+    };
+    el.backupInfo.textContent = `${line(profiles.me, '나')}\n${line(profiles.wife, '아내')}`;
   }
 
   /* ── 오버레이 ───────────────────────── */
@@ -1449,101 +1537,8 @@
     });
   }
 
-  /* ── 약 채우기 ───────────────────────── */
-  let stockTarget = HAIR;
-
-  function readStockInput(required) {
-    const raw = String(el.stockInput.value || '').trim();
-    if (raw === '') return required ? null : 0;
-    const n = Math.round(Number(raw));
-    if (!isFinite(n)) return required ? null : 0;
-    return clamp(n, 0, MAX_STOCK);
-  }
-
-  function renderStockSheet() {
-    const med = state.meds[stockTarget] || hair();
-    const value = readStockInput(false);
-    const cur = getStock(med);
-    if (cur === null) {
-      el.stockPreview.textContent = value > 0
-        ? `저장하면 ${value}${unitLabel(med)} · 약 ${value}일치로 시작해요`
-        : '먹던 약이 몇 알 남았는지 적어 주세요';
-    } else if (value > cur) {
-      el.stockPreview.textContent = `${cur}${unitLabel(med)} → ${value}${unitLabel(med)} · ${value - cur}${unitLabel(med)} 채우기`;
-    } else if (value < cur) {
-      el.stockPreview.textContent = `${cur}${unitLabel(med)} → ${value}${unitLabel(med)} · 남은 약을 맞춰요`;
-    } else {
-      el.stockPreview.textContent = `${value}${unitLabel(med)} 그대로예요`;
-    }
-
-    const recent = getRefills(med).slice(-3).reverse();
-    if (!recent.length) {
-      el.refillLog.hidden = true;
-      el.refillLog.replaceChildren();
-      return;
-    }
-    el.refillLog.hidden = false;
-    const head = document.createElement('p');
-    head.innerHTML = '<strong>최근 리필</strong>';
-    const frag = document.createDocumentFragment();
-    frag.appendChild(head);
-    recent.forEach((r) => {
-      const p = document.createElement('p');
-      const sign = r.amount > 0 ? '+' : '';
-      p.textContent = `${fmtMD(r.at)} · ${sign}${r.amount}${unitLabel(med)}${r.total != null ? ` → ${r.total}${unitLabel(med)}` : ''}`;
-      frag.appendChild(p);
-    });
-    el.refillLog.replaceChildren(frag);
-  }
-
-  function unitLabel(med) {
-    return med && med.unit === 'ml' ? 'ml' : '알';
-  }
-
-  function openStockSheet(medId) {
-    stockTarget = medId || HAIR;
-    const med = state.meds[stockTarget] || hair();
-    const s = getStock(med);
-    el.stockInput.value = typeof s === 'number' ? String(s) : '';
-    el.stockInputUnit.textContent = unitLabel(med);
-    el.stockTitle.textContent = typeof s === 'number' ? '약 채우기' : '남은 약 입력';
-    el.stockDesc.textContent = `${med.name}의 지금 남은 양을 맞춰 주세요. 처방을 새로 받았으면 아래 버튼으로 더하면 돼요.`;
-    renderStockSheet();
-    openOverlay(el.stockWrap);
-  }
-
-  function saveStockSheet() {
-    const med = state.meds[stockTarget] || hair();
-    const next = readStockInput(true);
-    if (next === null) {
-      showToast('남은 알 수를 숫자로 적어 주세요');
-      el.stockInput.focus();
-      return;
-    }
-    const prev = getStock(med);
-    const delta = prev === null ? next : next - prev;
-
-    setStockOf(med, next);
-    const refills = getRefills(med);
-    if (delta > 0) {
-      refills.push({ at: todayISO(), amount: delta, total: next });
-      if (refills.length > 20) refills.splice(0, refills.length - 20);
-      if (med.id === HAIR) state.cap = Math.max(next, 1);
-      else med.cap = Math.max(next, 1);
-    } else if (next > getCap(med)) {
-      if (med.id === HAIR) state.cap = Math.max(next, 1);
-      else med.cap = Math.max(next, 1);
-    }
-    save();
-    renderAll();
-    if (medForm.id === med.id && med.id !== HAIR) el.medStockInput.value = String(next);
-    closeOverlay(el.stockWrap);
-    if (delta > 0) showToast(`${delta}${unitLabel(med)} 채웠어요 · 이제 ${next}${unitLabel(med)}`);
-    else showToast(`남은 약을 ${next}${unitLabel(med)}로 맞췄어요`);
-  }
-
   /* ── 약 추가·수정 ───────────────────────── */
-  let medForm = { id: null, maxDayMg: null, minGapH: null, trackDose: false, noStock: false, first: false };
+  let medForm = { id: null, maxDayMg: null, minGapH: null, trackDose: false, first: false };
 
   function renderPresetChips() {
     const frag = document.createDocumentFragment();
@@ -1575,8 +1570,6 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    el.medStockBox.hidden = medForm.noStock || kind !== 'daily';
-    el.medStockRefill.hidden = medForm.noStock || !medForm.id || kind !== 'daily';
     renderFirstPreview();
   }
 
@@ -1628,14 +1621,6 @@
     const qty = readQtyInput(el.medQty);
     const unit = UNITS.indexOf(el.medUnit.value) !== -1 ? el.medUnit.value : '알';
     const bits = [`저장하면 ${fmtMD(date)}${at ? ` ${fmtTime(at)}` : ''} · ${dose || '용량 미입력'} ${fmtQty(qty, unit)} 기록`];
-
-    /* 매일 먹는 약이면 저장할 때 남은 약이 1회 수량만큼 줄어드는 것도 미리 보여 준다 */
-    const stockRaw = String(el.medStockInput.value || '').trim();
-    if (currentMedKind() === 'daily' && stockRaw !== '' && isFinite(Number(stockRaw))) {
-      const start = clamp(Math.round(Number(stockRaw)), 0, MAX_STOCK);
-      const u = unit === 'ml' ? 'ml' : '알';
-      bits.push(`남은 약 ${start}${u} → ${Math.max(0, start - pillsFor(qty))}${u}`);
-    }
     el.medFirstPreview.textContent = bits.join(' · ');
   }
 
@@ -1714,7 +1699,7 @@
     el.medDupNote.textContent = `이미 「${state.meds[hitId].name}」이(가) 내 약에 있어요 · 최근 24시간 합계는 같은 이름으로 묶여서 계산돼요`;
   }
 
-  function openMedSheet(medId) {
+  function openMedSheet(medId, opts = {}) {
     const existing = medId ? state.meds[medId] : null;
     const isHair = medId === HAIR;
     medForm = {
@@ -1722,9 +1707,11 @@
       maxDayMg: existing && existing.maxDayMg != null ? existing.maxDayMg : null,
       minGapH: existing && existing.minGapH != null ? existing.minGapH : null,
       trackDose: Boolean(existing && existing.trackDose),
-      noStock: isHair,
       first: false
     };
+    el.medWho.textContent = existing
+      ? (active === 'wife' ? '아내 약 고치기' : '내 약 고치기')
+      : (active === 'wife' ? '아내 약에 추가' : '내 약에 추가');
 
     if (existing) {
       el.medTitle.textContent = isHair ? '기본 약 설정' : '약 수정';
@@ -1736,10 +1723,10 @@
       el.medMemo.value = existing.memo || '';
       setMedKind(existing.kind || 'daily');
       setTrack(medForm.trackDose);
-      const s = getStock(existing);
-      el.medStockInput.value = typeof s === 'number' ? String(s) : '';
+      /* 기본 약(탈모약)은 매일 먹는 약 자리를 지킨다 — 종류는 바꾸지 않는다 */
+      el.medKind.querySelectorAll('.seg-btn').forEach((b) => { b.disabled = isHair; });
+      el.medKind.classList.toggle('is-locked', isHair);
       el.medDelete.hidden = isHair;
-      el.medStockRefill.hidden = isHair || existing.kind !== 'daily';
       el.medLogNote.hidden = isHair;
       el.medHint.textContent = isHair
         ? '기본 약은 첫 화면 맨 위 원터치 버튼과 연결돼요. 지우지는 못하고 설정만 바꿀 수 있어요.'
@@ -1747,22 +1734,21 @@
     } else {
       el.medTitle.textContent = '약 추가';
       el.medFirstBox.hidden = false;
+      el.medKind.querySelectorAll('.seg-btn').forEach((b) => { b.disabled = false; });
+      el.medKind.classList.remove('is-locked');
       el.medName.value = '';
       el.medDose.value = '';
       el.medQty.value = '1';
       el.medUnit.value = '알';
       el.medMemo.value = '';
-      el.medStockInput.value = '';
-      setMedKind('occasional');
+      setMedKind(opts.kind === 'daily' ? 'daily' : 'occasional');
       setTrack(false);
       setFirst(false);
       setFirstTime(todayISO(), nowHM());
       el.medDelete.hidden = true;
-      el.medStockRefill.hidden = true;
       el.medLogNote.hidden = true;
       el.medHint.textContent = '지금 먹는 약이면 「첫 복용도 바로 기록」을 켜 두세요. 저장할 때 먹은 시각까지 한 번에 남겨요.';
     }
-    el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
     renderPresetChips();
     renderDupNote();
     el.medFirstDate.max = todayISO();
@@ -1784,7 +1770,6 @@
     el.medDose.value = preset.dose || '';
     el.medQty.value = String(preset.qty || 1);
     el.medUnit.value = preset.unit || '알';
-    el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
     el.medMemo.value = preset.memo || '';
     medForm.maxDayMg = preset.maxDayMg || null;
     medForm.minGapH = preset.minGapH || null;
@@ -1803,7 +1788,7 @@
       return;
     }
     const qty = clamp(Math.round((Number(el.medQty.value) || 1) * 2) / 2, 0.5, 99);
-    const kind = currentMedKind();
+    const kind = medForm.id === HAIR ? 'daily' : currentMedKind();
     const data = {
       name,
       kind,
@@ -1838,6 +1823,10 @@
         if (!finite(med.stock)) med.stock = null;
         if (!finite(med.cap)) med.cap = 90;
       }
+      /* 원터치 카드 약이 「어쩌다 먹는 약」으로 바뀌면 다른 매일 약으로 넘긴다 */
+      if (state.dailyMedId === med.id && kind !== 'daily') {
+        setHero(pickDailyId(state.meds, null, false));
+      }
     } else {
       const id = `m${Date.now().toString(36)}`;
       const med = Object.assign({
@@ -1853,18 +1842,16 @@
         delete med.refills;
       }
       state.meds[id] = med;
-      const stockInput = String(el.medStockInput.value || '').trim();
-      if (kind === 'daily' && stockInput !== '') {
-        const n = Math.round(Number(stockInput));
-        if (isFinite(n)) {
-          med.stock = clamp(n, 0, MAX_STOCK);
-          med.cap = Math.max(med.stock, 1);
-          if (med.stock > 0) med.refills = [{ at: todayISO(), amount: med.stock, total: med.stock }];
-        }
-      }
+      /* 그 프로필에 아직 원터치 카드 약이 없으면 이 매일 약이 그 자리에 올라간다 */
+      if (!state.dailyMedId && kind === 'daily') setHero(id);
       if (firstWhen) {
-        const rec = addLog(med, { d: firstWhen.d, at: firstWhen.at, dose: data.dose, qty: data.qty, unit: data.unit, memo: '' });
-        firstSaved = { medId: med.id, logId: rec.id };
+        if (state.dailyMedId === id) {
+          const rec = writeHeroDose(firstWhen.d, { at: firstWhen.at, dose: data.dose, qty: data.qty, unit: data.unit, memo: '' });
+          firstSaved = { medId: id, logId: rec ? `h:${firstWhen.d}` : null, hero: true };
+        } else {
+          const rec = addLog(med, { d: firstWhen.d, at: firstWhen.at, dose: data.dose, qty: data.qty, unit: data.unit, memo: '' });
+          firstSaved = { medId: id, logId: rec.id, hero: false };
+        }
       }
     }
 
@@ -1872,17 +1859,15 @@
     renderAll();
     closeOverlay(el.medWrap);
     if (firstSaved && firstWhen) {
-      const med = state.meds[firstSaved.medId];
-      const left = med ? getStock(med) : null;
       const when = `${fmtMD(firstWhen.d)}${firstWhen.at ? ` ${fmtTime(firstWhen.at)}` : ''}`;
-      const leftTxt = typeof left === 'number' ? ` · 남은 약 ${left}${unitLabel(med)}` : '';
-      showToast(`${name} 추가 · ${when} 복용도 기록했어요${leftTxt}`, {
+      showToast(`${name} 추가 · ${when} 복용도 기록했어요`, {
         action: {
           label: '기록 취소',
           run: () => {
             const m = state.meds[firstSaved.medId];
             if (!m) return;
-            removeLog(m, firstSaved.logId);
+            if (firstSaved.hero) deleteHeroDose(firstWhen.d);
+            else removeLog(m, firstSaved.logId);
             renderAll();
             showToast('첫 복용 기록을 지웠어요');
           }
@@ -1890,7 +1875,7 @@
       });
       return;
     }
-    showToast(editing ? `${name} 설정을 저장했어요` : `${name}을(를) 내 약에 담았어요`);
+    showToast(editing ? `${name} 설정을 저장했어요` : `${name}을(를) ${active === 'wife' ? '아내 약' : '내 약'}에 담았어요`);
   }
 
   async function deleteMed() {
@@ -1898,15 +1883,18 @@
     const med = state.meds[medForm.id];
     if (!med) return;
     const count = (state.logs[med.id] || []).length;
+    const heroDoses = state.dailyMedId === med.id ? Object.keys(state.doses).length : 0;
+    const total = count + heroDoses;
     const ok = await askConfirm({
       title: `${med.name}을(를) 지울까요?`,
-      desc: count
-        ? `내 약 목록에서 사라져요. 지난 복용 기록 ${count}건은 달력과 ‘오늘 먹은 약’에 그대로 남아요.`
-        : '내 약 목록에서 사라져요. 되돌릴 수 없어요.',
+      desc: total
+        ? `${WHO[active]} 약 목록에서 사라져요. 지난 복용 기록 ${total}건은 달력과 ‘오늘 먹은 약’에 그대로 남아요.`
+        : `${WHO[active]} 약 목록에서 사라져요. 되돌릴 수 없어요.`,
       ok: '지우기',
       danger: true
     });
     if (!ok) return;
+    if (state.dailyMedId === med.id) setHero(null);
     delete state.meds[med.id];
     save();
     renderAll();
@@ -1915,7 +1903,7 @@
   }
 
   /* ── 복용 기록 시트 ───────────────────────── */
-  let logTarget = { medId: HAIR, date: null, logId: null };
+  let logTarget = { medId: null, date: null, logId: null };
 
   function logMed() {
     return state.meds[logTarget.medId] || null;
@@ -2079,8 +2067,10 @@
     }
 
     el.logTitle.textContent = logId ? '복용 기록 수정' : '복용 기록';
+    el.logWho.textContent = `${WHO[active]}의 약`;
     el.logMedName.textContent = med.name;
     const sub = [med.kind === 'daily' ? '매일 먹는 약' : '어쩌다 먹는 약'];
+    if (med.id === heroId()) sub.push('원터치');
     if (med.maxDayMg) sub.push(`하루 ${fmtMg(med.maxDayMg)} 넘지 않게`);
     if (med.minGapH) sub.push(`${med.minGapH}시간 간격`);
     if (med.trackDose) sub.push('용량 확인 중');
@@ -2140,14 +2130,14 @@
       }
     }
 
-    if (med.id === HAIR) {
-      const prevDate = logTarget.logId ? (medRecords(HAIR).find((r) => r.id === logTarget.logId) || {}).d : null;
+    if (med.id === heroId()) {
+      const prevDate = logTarget.logId ? (medRecords(med.id).find((r) => r.id === logTarget.logId) || {}).d : null;
       const prevRec = prevDate && state.doses[prevDate] ? Object.assign({}, state.doses[prevDate]) : null;
       const editing = Boolean(logTarget.logId);
       if (editing && prevDate && prevDate !== date) {
-        deleteHairDose(prevDate);
+        deleteHeroDose(prevDate);
       }
-      writeHairDose(date, { at, dose, qty, unit: med.unit, memo });
+      writeHeroDose(date, { at, dose, qty, unit: med.unit, memo });
       renderAll();
       renderDaySheet();
       closeOverlay(el.logWrap);
@@ -2156,10 +2146,10 @@
           label: '되돌리기',
           run: () => {
             if (editing && prevRec && prevDate) {
-              deleteHairDose(date);
-              restoreHairDose(prevDate, prevRec);
+              deleteHeroDose(date);
+              restoreHeroDose(prevDate, prevRec);
             } else {
-              deleteHairDose(date);
+              deleteHeroDose(date);
             }
             renderAll();
             renderDaySheet();
@@ -2229,12 +2219,12 @@
     if (!med || !logTarget.logId) return;
     if (med.id === HAIR) {
       const rec = state.doses[logTarget.date] ? Object.assign({}, state.doses[logTarget.date]) : null;
-      deleteHairDose(logTarget.date);
+      deleteHeroDose(logTarget.date);
       renderAll();
       renderDaySheet();
       closeOverlay(el.logWrap);
       showToast(`${fmtMD(logTarget.date)} ${med.name} 기록을 지웠어요`, {
-        action: { label: '되돌리기', run: () => { restoreHairDose(logTarget.date, rec); renderAll(); renderDaySheet(); showToast('기록을 되살렸어요'); } }
+        action: { label: '되돌리기', run: () => { restoreHeroDose(logTarget.date, rec); renderAll(); renderDaySheet(); showToast('기록을 되살렸어요'); } }
       });
       return;
     }
@@ -2257,43 +2247,54 @@
   function renderDaySheet() {
     if (!dayKey) return;
     el.dayTitle.textContent = fmtDateLong(dayKey);
+    el.dayWho.textContent = `${WHO[active]}의 약`;
+    const hid = heroId();
+    const med = heroMed();
     const recs = dayRecords(dayKey);
-    const hairRec = recs.find((r) => r.medId === HAIR) || null;
-    const others = recs.filter((r) => r.medId !== HAIR);
+    const heroRec = hid ? (recs.find((r) => r.medId === hid) || null) : null;
+    const others = recs.filter((r) => r.medId !== hid);
 
-    el.daySub.textContent = `${hairRec ? '탈모약 복용' : '탈모약 기록 없음'} · 다른 약 ${others.length}건`;
+    el.daySub.textContent = `${med ? (heroRec ? `${med.name} 복용` : `${med.name} 기록 없음`) : '매일 먹는 약 없음'} · 다른 약 ${others.length}건`;
 
-    /* 탈모약 줄 */
+    /* 원터치 카드 약 줄 (그 프로필에 매일 먹는 약이 있을 때만) */
     const frag = document.createDocumentFragment();
-    const row = document.createElement('div');
-    row.className = 'day-hair-row';
-    const info = document.createElement('button');
-    info.type = 'button';
-    info.className = 'day-hair-main';
-    info.dataset.hairEdit = '1';
-    const t = document.createElement('span');
-    t.className = 'day-hair-title';
-    t.textContent = `${hair().name} · ${hairRec ? `${hairRec.dose || '용량 미입력'} ${fmtQty(hairRec.qty, hairRec.unit)}` : `${hair().dose || '용량 미입력'} ${fmtQty(hair().qty, hair().unit)}`}`;
-    const s = document.createElement('span');
-    s.className = 'day-hair-sub';
-    s.textContent = hairRec
-      ? `${fmtTime(hairRec.at) || '시각 없음'}${hairRec.memo ? ` · ${hairRec.memo}` : ''}`
-      : '이 날 탈모약을 안 먹었어요 · 눌러서 기록';
-    info.appendChild(t);
-    info.appendChild(s);
-
-    if (hairRec) {
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'day-hair-del';
-      del.dataset.hairDel = '1';
-      del.textContent = '지우기';
-      wrapRow(row, info, del);
+    if (!med) {
+      const p = document.createElement('p');
+      p.className = 'empty-note';
+      p.textContent = '아직 매일 먹는 약이 없어요 · ＋ 약 추가로 담으면 여기서도 기록할 수 있어요.';
+      frag.appendChild(p);
+      el.dayHair.replaceChildren(frag);
     } else {
-      wrapRow(row, info, null);
+      const row = document.createElement('div');
+      row.className = 'day-hair-row';
+      const info = document.createElement('button');
+      info.type = 'button';
+      info.className = 'day-hair-main';
+      info.dataset.hairEdit = '1';
+      const t = document.createElement('span');
+      t.className = 'day-hair-title';
+      t.textContent = `${med.name} · ${heroRec ? `${heroRec.dose || '용량 미입력'} ${fmtQty(heroRec.qty, heroRec.unit)}` : `${med.dose || '용량 미입력'} ${fmtQty(med.qty, med.unit)}`}`;
+      const s = document.createElement('span');
+      s.className = 'day-hair-sub';
+      s.textContent = heroRec
+        ? `${fmtTime(heroRec.at) || '시각 없음'}${heroRec.memo ? ` · ${heroRec.memo}` : ''}`
+        : `이 날 ${med.name}을 안 먹었어요 · 눌러서 기록`;
+      info.appendChild(t);
+      info.appendChild(s);
+
+      if (heroRec) {
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'day-hair-del';
+        del.dataset.hairDel = '1';
+        del.textContent = '지우기';
+        wrapRow(row, info, del);
+      } else {
+        wrapRow(row, info, null);
+      }
+      frag.appendChild(row);
+      el.dayHair.replaceChildren(frag);
     }
-    frag.appendChild(row);
-    el.dayHair.replaceChildren(frag);
 
     /* 이 날 기록 */
     const lfrag = document.createDocumentFragment();
@@ -2310,13 +2311,13 @@
     /* 기록 추가 칩 */
     const cfrag = document.createDocumentFragment();
     Object.keys(state.meds).forEach((id) => {
-      const med = state.meds[id];
-      if (!med || id === HAIR) return;
+      const med2 = state.meds[id];
+      if (!med2 || id === hid) return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
       b.dataset.addMed = id;
-      b.textContent = `${med.name} ＋`;
+      b.textContent = `${med2.name} ＋`;
       cfrag.appendChild(b);
     });
     if (!cfrag.childNodes.length) {
@@ -2343,9 +2344,9 @@
   function buildBackupText() {
     const payload = {
       app: 'yak-ssook',
-      v: 2,
+      v: 3,
       exportedAt: new Date().toISOString(),
-      data: state
+      data: { v: 3, active, profiles: { me: profiles.me, wife: profiles.wife } }
     };
     return JSON.stringify(payload, null, 2);
   }
@@ -2416,18 +2417,23 @@
     }
     let next;
     try {
-      next = normalize(parsed);
+      next = normalizeDoc(parsed);
     } catch (err) {
       showToast('약쏘옥 백업 파일이 아니에요');
       return;
     }
 
-    const curDays = Object.keys(state.doses).length;
-    const curOther = otherLogCount();
-    const nextDays = Object.keys(next.doses).length;
-    const nextOther = Object.keys(next.logs).reduce((n, id) => n + next.logs[id].length, 0);
-    let desc = `지금(탈모약 ${curDays}일 · 다른 약 ${curOther}건)이 백업(탈모약 ${nextDays}일 · 다른 약 ${nextOther}건 · 약 ${Object.keys(next.meds).length}종)으로 바뀌어요.`;
-    if (next.stock !== null) desc += ` 남은 약도 ${next.stock}알로 맞춰져요.`;
+    const nextMe = next.profiles.me;
+    const nextWife = next.profiles.wife;
+    const sum = (p) => {
+      const days = Object.keys(p.doses).length;
+      const others = Object.keys(p.logs).reduce((n, id) => n + p.logs[id].length, 0);
+      return { days, others, meds: Object.keys(p.meds).length };
+    };
+    const cur = `나 ${sum(profiles.me).days}일·${sum(profiles.me).others}건 / 아내 ${sum(profiles.wife).days}일·${sum(profiles.wife).others}건`;
+    const nme = sum(nextMe);
+    const nwife = sum(nextWife);
+    let desc = `지금(${cur})이 백업(나 ${nme.days}일·${nme.others}건 / 아내 ${nwife.days}일·${nwife.others}건 · 약 ${nme.meds + nwife.meds}종)으로 바뀌어요.`;
     desc += ' 되돌릴 수 없으니 필요한 기록은 먼저 내보내 주세요.';
 
     const ok = await askConfirm({
@@ -2438,19 +2444,26 @@
     });
     if (!ok) return;
 
-    state = next;
+    profiles = next.profiles;
+    active = next.active;
+    state = profiles[active];
     view = { y: new Date().getFullYear(), m: new Date().getMonth() };
+    dayKey = todayISO();
     save();
     renderAll();
     renderDaySheet();
     closeOverlay(el.backupWrap);
     el.importText.value = '';
-    showToast(`탈모약 ${nextDays}일 · 다른 약 ${nextOther}건 기록을 되살렸어요`);
+    showToast(`나 ${nme.days}일·${nme.others}건, 아내 ${nwife.days}일·${nwife.others}건 기록을 되살렸어요`);
   }
 
   /* ── 이벤트 ───────────────────────── */
   el.takeBtn.addEventListener('click', takeToday);
+  el.heroAddBtn.addEventListener('click', () => openMedSheet(null, { kind: 'daily' }));
   el.undoToday.addEventListener('click', undoToday);
+
+  el.whoMe.addEventListener('click', () => setWho('me'));
+  el.whoWife.addEventListener('click', () => setWho('wife'));
 
   el.calGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.cal-day');
@@ -2497,7 +2510,7 @@
     if (recBtn) {
       const id = recBtn.dataset.rec;
       const today = todayISO();
-      const logId = id === HAIR && state.doses[today] ? `h:${today}` : null;
+      const logId = id === heroId() && state.doses[today] ? `h:${today}` : null;
       openLogSheet(id, { date: today, logId });
       return;
     }
@@ -2516,21 +2529,26 @@
     if (e.target.closest('[data-hair-del]')) {
       const rec = state.doses[dayKey] ? Object.assign({}, state.doses[dayKey]) : null;
       if (!rec) return;
-      deleteHairDose(dayKey);
+      deleteHeroDose(dayKey);
       renderAll();
       renderDaySheet();
-      showToast(`${fmtMD(dayKey)} ${hair().name} 기록을 지웠어요`, {
-        action: { label: '되돌리기', run: () => { restoreHairDose(dayKey, rec); renderAll(); renderDaySheet(); showToast('기록을 되살렸어요'); } }
+      const hm = heroMed();
+      showToast(`${fmtMD(dayKey)} ${hm ? hm.name : '매일 약'} 기록을 지웠어요`, {
+        action: { label: '되돌리기', run: () => { restoreHeroDose(dayKey, rec); renderAll(); renderDaySheet(); showToast('기록을 되살렸어요'); } }
       });
       return;
     }
     if (e.target.closest('[data-hair-edit]')) {
-      const exist = hairRecord(dayKey);
-      if (exist) openLogSheet(HAIR, { date: dayKey, logId: existingHairLogId(dayKey) });
-      else openLogSheet(HAIR, { date: dayKey });
+      const hid = heroId();
+      if (hid) {
+        const exist = heroRecord(dayKey);
+        openLogSheet(hid, { date: dayKey, logId: exist ? existingHeroLogId(dayKey) : null });
+      } else {
+        openMedSheet(null, { kind: 'daily' });
+      }
     }
   });
-  function existingHairLogId(dateKey) {
+  function existingHeroLogId(dateKey) {
     return state.doses[dateKey] ? `h:${dateKey}` : null;
   }
   el.dayMedChips.addEventListener('click', (e) => {
@@ -2539,27 +2557,6 @@
     openLogSheet(chip.dataset.addMed, { date: dayKey });
   });
   el.dayClose.addEventListener('click', () => closeOverlay(el.dayWrap));
-
-  /* 약 채우기 */
-  el.refillBtn.addEventListener('click', () => openStockSheet(HAIR));
-  el.stockClose.addEventListener('click', () => closeOverlay(el.stockWrap));
-  el.stockSave.addEventListener('click', saveStockSheet);
-  el.stockInput.addEventListener('input', renderStockSheet);
-  el.stockInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      saveStockSheet();
-    }
-  });
-
-  document.querySelectorAll('.quick-add-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const add = Number(btn.dataset.add) || 0;
-      const base = readStockInput(false);
-      el.stockInput.value = String(clamp(base + add, 0, MAX_STOCK));
-      renderStockSheet();
-    });
-  });
 
   /* 약 추가·수정 */
   el.medClose.addEventListener('click', () => closeOverlay(el.medWrap));
@@ -2582,11 +2579,7 @@
     if (!b) return;
     setMedKind(b.dataset.kind);
   });
-  el.medStockRefill.addEventListener('click', () => {
-    if (medForm.id) openStockSheet(medForm.id);
-  });
   el.medUnit.addEventListener('change', () => {
-    el.medStockUnit.textContent = el.medUnit.value === 'ml' ? 'ml' : '알';
     renderFirstPreview();
   });
   el.medTrack.addEventListener('click', () => setTrack(!medForm.trackDose));
@@ -2613,7 +2606,6 @@
     el.medFirstDate.addEventListener(evt, syncFirstTime);
     el.medDose.addEventListener(evt, renderFirstPreview);
     el.medQty.addEventListener(evt, renderFirstPreview);
-    el.medStockInput.addEventListener(evt, renderFirstPreview);
   });
   el.medQtyMinus.addEventListener('click', () => {
     el.medQty.value = fmtQtyNum(clamp(readQtyInput(el.medQty) - 0.5, 0.5, 99));
@@ -2697,7 +2689,7 @@
     }
   });
 
-  [el.stockWrap, el.backupWrap, el.medWrap, el.logWrap, el.dayWrap].forEach((node) => {
+  [el.backupWrap, el.medWrap, el.logWrap, el.dayWrap].forEach((node) => {
     node.addEventListener('click', (e) => {
       if (e.target === node) closeOverlay(node);
     });
@@ -2741,14 +2733,6 @@
 
   /* ── 시작 ───────────────────────── */
   renderAll();
-
-  if (state.stock === null) {
-    setTimeout(() => {
-      if (state.stock === null && overlays.length === 0) {
-        showToast('‘약 채우기’에서 남은 알 수를 먼저 넣어 두세요');
-      }
-    }, 1200);
-  }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

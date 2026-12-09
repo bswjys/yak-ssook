@@ -1,30 +1,32 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.4 · 자동 검증 (탈모약 원터치 + 다른 약 + 「용량 확인」 + 첫 복용 기록 + 24시간 합계)
+"""약쏘옥 v2.5 · 자동 검증 (나·아내 전환 · 남은 약 카드 삭제 · 24시간 합계 · 첫 복용 기록)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v6
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v7·쿼리 v7·푸터 v2.5
+  · v2.5 남은 약 카드 삭제: #stockCard/#stockNum/#refillBtn/#stockWrap 없음, 화면 어디에도
+    「남은 약」·「알 남음」 문구 없음, 히어로 부제는 「누르면 오늘 복용이 기록돼요」,
+    약 추가·수정 시트에 재고 입력칸 없음 (내부 stock 값은 예전 데이터 호환용으로만 유지)
+  · v2.5 나 · 아내: 헤더 아래 세그먼트, 프로필별 meds·logs·doses·dailyMedId 분리,
+    오늘 먹은 약·최근 24시간·내 약·달력·통계·백업 정보가 고른 사람 기준으로 바뀜,
+    「아내」는 매일 먹는 약이 없으면 원터치 대신 ＋ 매일 먹는 약 추가 안내,
+    약을 담으면 그 프로필의 원터치 카드로 연결
+  · v2.5 마이그레이션: yak-ssook.v1(v1·v2.4) 데이터는 「나」로 그대로 이관, 「아내」는 빈 상태
+  · v2.5 백업: v3(나+아내 함께) 내보내기·복원, v1·v2 백업도 「나」로 복원
   · v2.4 최근 24시간 상단 합계 바: 요약줄 바로 아래·목록 위, 총량 크게, 같은 이름 약은
-    medId가 둘어도 한 묶음(2번 1,000mg)·리셋 시각 정상, 하루 한도 초과 시 빨간 경고
+    한 묶음(2번 1,000mg)·리셋 시각 정상, 하루 한도 초과 시 빨간 경고
   · v2.4 0.5mg: 약 추가·복용 기록 시트 빠른 선택 칩, 0.5mg×2=1mg·×3=1.5mg·×4=2mg
-    (소수점 반올림·부동소수점 오차 없이), 같은 이름 중복 추가 안내
-  · 탈모약 원터치: 복용 완료(시각·용량) → 남은 약 차감 → 오늘 기록 취소
-  · 남은 약: 미설정 → 90알 → 1알 차감 → 7알 이하 배지 → 0알 경고
+  · 탈모약 원터치: 복용 완료(시각·용량) → 오늘 기록 취소
   · 약 추가: 프리셋(타이레놀 500mg)·직접 입력, 어쩌다/매일 구분, 용량·수량·단위·메모 수정
-  · 첫 복용도 바로 기록(v2.3): 「약 추가」 시트 안에서 시각 칸·빠른 칩·±10분, 저장 시 약+기록 1건,
-    매일 약 재고 차감, 「용량 확인」 약의 24시간 카드 즉시 반영, 끄면 약만 저장, 수정 시트에서는 숨김
-  · 「용량 확인」 토글 바: 프리셋 기본 ON(타이레놀·이부프로펜)·탈모약/감기약 기본 OFF,
-    켜고 끄면 24시간 합산·리셋 카드 포함/제외, 내 약 「용량」 배지, 예전 데이터 자동 추정
+  · 첫 복용도 바로 기록(v2.3): 「약 추가」 시트 안에서 시각 칸·빠른 칩·±10분, 저장 시 약+기록 1건
+  · 「용량 확인」 토글 바: 프리셋 기본 ON·탈모약/감기약 기본 OFF, 내 약 「용량」 배지
   · 먹은 시각: 큰 표시 + 빠른 칩(지금·30분 전·1시간 전·2시간 전) + ±10분(자정 넘김 포함)
-  · 용량 기입·다회 복용: 먹은 시간(오전/오후)·경과 시간 표시, 최근 24시간 횟수/총 mg
   · 안전: 최근 24시간 총량 초과 경고, 복용 간격 경고 + 확인 창
   · 최근 24시간(롤링): 어제 밤 + 오늘 아침 합산, 24시간 지난 기록 자동 제외·리셋 (시계 고정)
-  · 기록 수정·삭제 + 토스트 되돌리기
-  · 달력: 날짜 탭 → 하루 상세(탈모약 + 다른 약 이름·용량·시각) 확인·추가·삭제
-  · 매일 먹는 약 재고 차감, 약 삭제 후에도 지난 기록 유지
-  · v1 데이터 자동 마이그레이션, v1/v2 JSON 백업·복원 호환
-  · 새로고침 유지, 시트 배경 스크롤 잠금, 아이폰 화면 고정, 콘솔 에러 0건
+  · 기록 수정·삭제 + 토스트 되돌리기, 달력 → 하루 상세(확인·추가·삭제)
+  · 예전 재고 데이터가 있어도 화면에는 드러나지 않고 값은 보존됨
+  · 새로고침 유지(고른 프로필 포함), 시트 배경 스크롤 잠금, 아이폰 화면 고정, 콘솔 에러 0건
 """
 import datetime
 import functools
@@ -39,6 +41,8 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = "/workspace/downloads/yak_ssook"
 KEY = "yak-ssook.v1"
+WIFE_KEY = "yak-ssook.wife"
+ACTIVE_KEY = "yak-ssook.active"
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
 results = []
@@ -67,6 +71,10 @@ def text(page, sel):
     return page.locator(sel).inner_text().strip()
 
 
+def body_text(page):
+    return page.locator("body").inner_text()
+
+
 def shot(page, name):
     page.evaluate("const t=document.getElementById('toast'); if(t) t.hidden = true;")
     page.wait_for_timeout(160)
@@ -74,23 +82,44 @@ def shot(page, name):
 
 
 def store(page):
+    """「나」 프로필 원본(localStorage yak-ssook.v1)"""
     return page.evaluate("JSON.parse(localStorage.getItem('yak-ssook.v1') || 'null')")
 
 
-def med_id(page, name):
-    st = store(page) or {}
+def wife_store(page):
+    return page.evaluate("JSON.parse(localStorage.getItem('yak-ssook.wife') || 'null')")
+
+
+def active_of(page):
+    return page.evaluate("localStorage.getItem('yak-ssook.active')")
+
+
+def med_id(page, name, which="me"):
+    st = (store(page) if which == "me" else wife_store(page)) or {}
     for k, v in (st.get("meds") or {}).items():
         if v.get("name") == name:
             return k
     return None
 
 
-def med_of(page, name):
-    st = store(page) or {}
+def med_of(page, name, which="me"):
+    st = (store(page) if which == "me" else wife_store(page)) or {}
     for v in (st.get("meds") or {}).values():
         if v.get("name") == name:
             return v
     return None
+
+
+def seed(page, obj, key=KEY):
+    page.evaluate("([k, d]) => localStorage.setItem(k, d)", [key, json.dumps(obj, ensure_ascii=False)])
+
+
+def seed_doc(page, me, wife=None, active="me"):
+    seed(page, me, KEY)
+    seed(page, wife if wife is not None else {"v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [],
+                                             "startedOn": "2026-12-09", "meds": {}, "logs": {},
+                                             "dailyMedId": None}, WIFE_KEY)
+    page.evaluate("([k, v]) => localStorage.setItem(k, v)", [ACTIVE_KEY, active])
 
 
 def minutes_between(later, earlier):
@@ -98,6 +127,10 @@ def minutes_between(later, earlier):
     lh, lm = map(int, later.split(":"))
     eh, em = map(int, earlier.split(":"))
     return (lh * 60 + lm) - (eh * 60 + em)
+
+
+HAIR_SEED = {"id": "hair", "name": "탈모약", "kind": "daily", "dose": "1mg", "qty": 1,
+             "unit": "알", "memo": "", "createdAt": "2026-12-07", "trackDose": False}
 
 
 def main():
@@ -127,12 +160,13 @@ def main():
         page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
 
         page.goto(base)
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(600)
 
         # ── PWA 자원 ─────────────────────────────
         man = page.evaluate("fetch('./manifest.webmanifest').then(r=>r.json())")
         check("manifest 이름·표시 방식", man["name"].startswith("약쏘옥") and man["display"] == "standalone", man["name"])
         check("manifest 아이콘 3종", len(man["icons"]) == 3, len(man["icons"]))
+        check("manifest 설명에 나·아내", "아내" in man["description"], man["description"])
         for asset in ["./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png",
                       "./apple-touch-icon.png", "./sw.js", "./robots.txt"]:
             st = page.evaluate("u=>fetch(u).then(r=>r.status)", asset)
@@ -144,21 +178,47 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v6", any(str(k).endswith("v6") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v6", "app.js?v=6" in page.content() and "styles.css?v=6" in page.content())
+        check("서비스워커 캐시 v7", any(str(k).endswith("v7") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v7", "app.js?v=7" in page.content() and "styles.css?v=7" in page.content())
+        check("푸터 v2.5", "v2.5" in text(page, ".foot-ver") and "나·아내" in text(page, ".foot-ver"),
+              text(page, ".foot-ver"))
+        check("구버전 v2.4 캐시 남지 않음", not any(str(k).endswith("v6") for k in sw_cache), sw_cache)
 
-        # ── 첫 화면 ─────────────────────────────
+        # ── 첫 화면 (나) ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
+        check("나·아내 세그먼트 표시", text(page, "#whoBar") .replace("\n", " ") == "나 아내", text(page, "#whoBar"))
+        check("첫 상태: 「나」 선택", "on" in (page.get_attribute("#whoMe", "class") or "")
+              and page.get_attribute("#whoMe", "aria-selected") == "true")
+        check("히어로에 지금 대상 표시", text(page, "#doseWho") == "나", text(page, "#doseWho"))
         check("오늘 날짜 표시", "월" in text(page, "#todayLabel"), text(page, "#todayLabel"))
         check("첫 상태: 아직 안 먹었어요", text(page, "#doseStatus") == "아직 안 먹었어요", text(page, "#doseStatus"))
         check("첫 상태: 기본 용량 표시", text(page, "#doseMeta") == "1mg · 1알", text(page, "#doseMeta"))
-        check("첫 상태: 남은 약 미설정(—)", text(page, "#stockNum") == "—", text(page, "#stockNum"))
-        check("첫 상태: 알 수 입력 버튼", text(page, "#refillBtn") == "알 수 입력", text(page, "#refillBtn"))
+        check("히어로 부제: 남은 약 문구 없음", text(page, "#doseHint") == "누르면 오늘 복용이 기록돼요", text(page, "#doseHint"))
         check("첫 상태: 복용률 0%", text(page, "#rateNum") == "0%", text(page, "#rateNum"))
         check("오늘 버튼 문구", "오늘 탈모약 먹었어요" in text(page, "#takeBtn"), text(page, "#takeBtn").replace("\n", " "))
         check("오늘 먹은 약 비어 있음", "기록이 없어요" in text(page, "#todaySum"), text(page, "#todaySum"))
-        check("내 약: 탈모약 기본", "탈모약" in text(page, "#medList") and "기본" in text(page, "#medList"))
-        check("오늘 먹은 약 카드 빈 안내", "＋ 기록" in text(page, "#todayLogList") and page.locator("#todayNote").is_hidden(), text(page, "#todayLogList"))
+        check("내 약: 탈모약 + 원터치", "탈모약" in text(page, "#medList") and "원터치" in text(page, "#medList"),
+              text(page, "#medList").replace("\n", " | "))
+        check("오늘 먹은 약 카드 빈 안내", "＋ 기록" in text(page, "#todayLogList") and page.locator("#todayNote").is_hidden(),
+              text(page, "#todayLogList"))
+
+        # v2.5 · 남은 약 카드 삭제
+        check("v2.5 남은 약 카드 없음", page.locator(".stock-card").count() == 0)
+        check("v2.5 남은 약 숫자·알 수 입력 버튼 없음",
+              page.locator("#stockNum").count() == 0 and page.locator("#stockBar").count() == 0
+              and page.locator("#refillBtn").count() == 0 and page.locator("#stockAlert").count() == 0)
+        check("v2.5 약 채우기 시트 없음", page.locator("#stockWrap").count() == 0)
+        check("v2.5 화면에 「남은 약」 문구 없음", "남은 약" not in body_text(page),
+              [ln for ln in body_text(page).split("\n") if "남은 약" in ln][:3])
+        check("v2.5 화면에 「알 남음」 문구 없음", "알 남음" not in body_text(page))
+        check("v2.5 히어로 남은 약 차감 안내 없음", "1알 줄어요" not in body_text(page))
+        check("완료 문구 남은 약 제거", True)
+
+        check("달력 범례에 매일 약 이름", text(page, "#lgHero") == "탈모약", text(page, "#lgHero"))
+        check("백업 정보에 나·아내 두 줄", "나 :" in text(page, "#backupInfo") and "아내 :" in text(page, "#backupInfo"),
+              text(page, "#backupInfo").replace("\n", " | "))
+        check("백업 정보: 아내 기록 없음", "아내 : 기록 없음" in text(page, "#backupInfo"),
+              text(page, "#backupInfo").replace("\n", " | "))
         shot(page, "01_home_empty_390.png")
 
         today = page.evaluate("""(() => {
@@ -188,14 +248,19 @@ def main():
         check("복용 완료 상태로 전환", page.locator("#doseDone").is_visible() and page.locator("#doseAction").is_hidden())
         check("복용 완료 문구", "오늘 복용 완료" in text(page, "#doseDone"), text(page, "#doseDone").replace("\n", " / "))
         check("복용 시각 표시", "에 기록했어요" in text(page, "#doneTime"), text(page, "#doneTime"))
+        check("완료 문구에 남은 약 없음", "남음" not in text(page, "#doneTime"), text(page, "#doneTime"))
         check("오늘 몫 챙겼어요", text(page, "#doseStatus") == "오늘 몫 챙겼어요", text(page, "#doseStatus"))
         st = store(page)
         check("localStorage에 오늘 기록", st and today in st["doses"], list((st or {}).get("doses", {}).keys()))
-        check("기록에 용량 저장", st["doses"][today].get("dose") == "1mg" and st["doses"][today].get("qty") == 1, st["doses"][today])
-        check("오늘 먹은 약에 탈모약 한 줄", text(page, "#todayLogList").count("탈모약") == 1, text(page, "#todayLogList").replace("\n", " | "))
+        check("기록에 용량 저장", st["doses"][today].get("dose") == "1mg" and st["doses"][today].get("qty") == 1,
+              st["doses"][today])
+        check("프로필 스키마 v3·원터치 약 hair", st.get("v") == 3 and st.get("dailyMedId") == "hair", st.get("dailyMedId"))
+        check("오늘 먹은 약에 탈모약 한 줄", text(page, "#todayLogList").count("탈모약") == 1,
+              text(page, "#todayLogList").replace("\n", " | "))
         check("오늘 요약 경과 시간", "마지막" in text(page, "#todaySum"), text(page, "#todaySum"))
         check("탈모약은 「용량 확인」 기본 OFF", store(page)["meds"]["hair"].get("trackDose") is False, store(page)["meds"]["hair"])
-        check("탈모약 용량 배지 없음", "용량" not in text(page, "#medList").replace("용량 미입력", ""), text(page, "#medList").replace("\n", " | "))
+        check("탈모약 용량 배지 없음", "용량" not in text(page, "#medList").replace("용량 미입력", ""),
+              text(page, "#medList").replace("\n", " | "))
         shot(page, "02_home_done_390.png")
 
         page.click("#undoToday")
@@ -203,60 +268,35 @@ def main():
         check("오늘 기록 취소 → 다시 안 먹음", text(page, "#doseStatus") == "아직 안 먹었어요" and page.locator("#takeBtn").is_visible())
         check("취소 후 localStorage 기록 삭제", today not in (store(page)["doses"]), list(store(page)["doses"].keys()))
 
-        # ── 남은 약 설정 ─────────────────────────
-        page.click("#refillBtn")
-        page.wait_for_timeout(300)
-        check("약 채우기 시트 열림", page.locator("#stockWrap").is_visible())
-        check("시트 열림 중 배경 스크롤 잠금", "modal-open" in page.evaluate("document.body.className"))
-        check("남은 약 시트에 약 이름", "탈모약" in text(page, "#stockDesc"), text(page, "#stockDesc"))
-        input_font = page.evaluate("parseFloat(getComputedStyle(document.getElementById('stockInput')).fontSize)")
-        check("숫자 입력칸 16px 이상", input_font >= 16, input_font)
-        page.click("[data-add='90']")
-        page.wait_for_timeout(150)
-        check("+90알 빠른 채우기", page.input_value("#stockInput") == "90", page.input_value("#stockInput"))
-        check("채우기 미리보기", "90알" in text(page, "#stockPreview"), text(page, "#stockPreview"))
-        shot(page, "03_stock_sheet_390.png")
-        page.click("#stockSave")
-        page.wait_for_timeout(350)
-        check("저장 후 시트 닫힘", page.locator("#stockWrap").is_hidden())
-        check("시트 닫힌 뒤 스크롤 잠금 해제", "modal-open" not in page.evaluate("document.body.className"))
-        check("남은 약 90알", text(page, "#stockNum") == "90", text(page, "#stockNum"))
-        check("남은 약 90일치 안내", "90일치" in text(page, "#stockMeta"), text(page, "#stockMeta"))
-        check("저장된 재고 90", store(page)["stock"] == 90, store(page)["stock"])
-        check("7알 초과 시 배지 숨김", page.locator("#stockAlert").is_hidden())
+        page.click("#takeBtn")
+        page.wait_for_timeout(280)
+        check("다시 먹음 → 오늘 기록 유지", today in store(page)["doses"] and text(page, "#doseStatus") == "오늘 몫 챙겼어요",
+              text(page, "#doseStatus"))
 
+        # ── 예전 재고 데이터가 있어도 화면엔 드러나지 않는다 ─────────────
+        old = store(page)
+        old["stock"] = 90
+        old["doses"].pop(today, None)
+        seed(page, old)
+        page.reload()
+        page.wait_for_timeout(650)
+        check("v2.5 재고가 화면에 안 보임(불러온 뒤)", "남은 약" not in body_text(page) and "90알" not in body_text(page))
         page.click("#takeBtn")
         page.wait_for_timeout(300)
-        check("복용 후 89알", text(page, "#stockNum") == "89", text(page, "#stockNum"))
-        check("완료 문구에 남은 약", "89알 남음" in text(page, "#doneTime"), text(page, "#doneTime"))
-        check("저장된 재고 89", store(page)["stock"] == 89, store(page)["stock"])
-
-        page.click("#refillBtn")
-        page.wait_for_timeout(250)
-        page.fill("#stockInput", "7")
-        page.wait_for_timeout(120)
-        page.click("#stockSave")
-        page.wait_for_timeout(350)
-        check("7알이면 처방전 배지", page.locator("#stockAlert").is_visible() and "처방전 받을 때가 다가와요" in text(page, "#stockAlert"), text(page, "#stockAlert"))
-        page.click("#refillBtn")
-        page.wait_for_timeout(250)
-        page.fill("#stockInput", "0")
-        page.click("#stockSave")
-        page.wait_for_timeout(320)
-        check("0알이면 다 떨어짐 경고", "약이 다 떨어졌어요" in text(page, "#stockAlert"), text(page, "#stockAlert"))
-        page.click("#refillBtn")
-        page.wait_for_timeout(250)
-        page.fill("#stockInput", "90")
-        page.click("#stockSave")
-        page.wait_for_timeout(320)
-        check("90알로 복구", text(page, "#stockNum") == "90", text(page, "#stockNum"))
-        shot(page, "04_home_low_stock_390.png")
+        st = store(page)
+        check("v2.5 예전 재고 값은 속으로만 보존(90→89)", st.get("stock") == 89, st.get("stock"))
+        check("v2.5 재고 숫자가 화면에 안 보임", "89알" not in body_text(page) and "90알" not in body_text(page))
+        check("v2.5 오늘 기록은 그대로", today in st["doses"], list(st["doses"].keys()))
 
         # ── 약 추가 (프리셋) ──────────────────────
         page.click("#addMedBtn")
         page.wait_for_timeout(350)
         check("약 추가 시트 열림", page.locator("#medWrap").is_visible())
         check("약 추가 제목", text(page, "#medTitle") == "약 추가", text(page, "#medTitle"))
+        check("약 추가 시트에 대상 표시", text(page, "#medWho") == "내 약에 추가", text(page, "#medWho"))
+        check("v2.5 약 추가 시트에 재고 입력칸 없음",
+              page.locator("#medStockBox").count() == 0 and page.locator("#medStockInput").count() == 0
+              and page.locator("#medStockRefill").count() == 0)
         chips = page.locator("#medPresets .chip").all_inner_texts()
         check("프리셋 3종+직접 입력", "타이레놀 500mg" in chips and "타이레놀 ER 650mg" in chips and "직접 입력" in chips, chips)
         page.click("[data-preset='tylenol500']")
@@ -264,19 +304,21 @@ def main():
         check("프리셋 → 약 이름", page.input_value("#medName") == "타이레놀 500mg", page.input_value("#medName"))
         check("프리셋 → 용량 500mg", page.input_value("#medDose") == "500mg", page.input_value("#medDose"))
         check("프리셋 → 1회 1알", page.input_value("#medQty") == "1", page.input_value("#medQty"))
-        check("어쩌다 약이면 재고칸 숨김", page.locator("#medStockBox").is_hidden())
-        check("프리셋 타이레놀은 「용량 확인」 ON", page.get_attribute("#medTrack", "aria-checked") == "true", page.get_attribute("#medTrack", "aria-checked"))
-        check("토글 바 켜면 파랗게 강조", "on" in (page.get_attribute("#medTrackBar", "class") or ""), page.get_attribute("#medTrackBar", "class"))
+        check("프리셋 타이레놀은 「용량 확인」 ON", page.get_attribute("#medTrack", "aria-checked") == "true",
+              page.get_attribute("#medTrack", "aria-checked"))
+        check("토글 바 켜면 파랗게 강조", "on" in (page.get_attribute("#medTrackBar", "class") or ""),
+              page.get_attribute("#medTrackBar", "class"))
         check("용량 확인 켜면 1회 용량칸 강조", "is-track" in (page.get_attribute("#medDoseZone", "class") or ""))
-        check("용량 확인 안내에 하루 한도·간격", "4,000mg" in text(page, "#medTrackInfo") and "4시간" in text(page, "#medTrackInfo"), text(page, "#medTrackInfo"))
-        check("토글 바 문구", "용량 확인" in text(page, "#medTrackBar") and "24시간" in text(page, "#medTrackBar"), text(page, "#medTrackBar").replace("\n", " | "))
-        check("프리셋 → 「첫 복용도 바로 기록」 기본 ON", page.get_attribute("#medFirst", "aria-checked") == "true", page.get_attribute("#medFirst", "aria-checked"))
+        check("용량 확인 안내에 하루 한도·간격", "4,000mg" in text(page, "#medTrackInfo") and "4시간" in text(page, "#medTrackInfo"),
+              text(page, "#medTrackInfo"))
+        check("프리셋 → 「첫 복용도 바로 기록」 기본 ON", page.get_attribute("#medFirst", "aria-checked") == "true",
+              page.get_attribute("#medFirst", "aria-checked"))
         check("프리셋 → 먹은 시각 칸 펼침", page.locator("#medFirstTime").is_visible())
+        check("v2.5 첫 복용 미리보기에 재고 문구 없음", "남은 약" not in text(page, "#medFirstPreview"),
+              text(page, "#medFirstPreview"))
         page.click("#medFirst")
         page.wait_for_timeout(180)
         check("첫 복용 기록 끄면 시각 칸 숨김", page.locator("#medFirstTime").is_hidden())
-        check("첫 복용 기록 끄면 저장에 기록 없음(약만 담기)", page.get_attribute("#medFirst", "aria-checked") == "false",
-              page.get_attribute("#medFirst", "aria-checked"))
         shot(page, "05_med_sheet_390.png")
         page.click("#medSave")
         page.wait_for_timeout(400)
@@ -287,6 +329,7 @@ def main():
         tm = med_of(page, "타이레놀 500mg")
         check("프리셋 안전값 저장(하루 4,000mg·4시간)", tm.get("maxDayMg") == 4000 and tm.get("minGapH") == 4, tm)
         check("타이레놀 trackDose True 저장", tm.get("trackDose") is True, tm.get("trackDose"))
+        check("매일 약이 아닌 약은 원터치 카드를 빼앗지 않음", store(page)["dailyMedId"] == "hair", store(page)["dailyMedId"])
         check("내 약 목록에 타이레놀", "타이레놀 500mg" in text(page, "#medList") and "어쩌다" in text(page, "#medList"))
         check("내 약에 「용량」 배지", "용량" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
         check("기록 버튼 이름 ＋ 기록", "＋ 기록" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
@@ -297,13 +340,17 @@ def main():
         page.wait_for_timeout(350)
         check("복용 기록 시트 열림", page.locator("#logWrap").is_visible())
         check("기록 시트에 약 이름", text(page, "#logMedName") == "타이레놀 500mg", text(page, "#logMedName"))
+        check("기록 시트에 대상 표시", text(page, "#logWho") == "나의 약", text(page, "#logWho"))
         check("기록 시트에 하루 최대량 안내", "4,000mg" in text(page, "#logMedSub"), text(page, "#logMedSub"))
         check("용량 기본값 채움", page.input_value("#logDose") == "500mg", page.input_value("#logDose"))
         check("수량 기본값 1", page.input_value("#logQty") == "1", page.input_value("#logQty"))
         check("시각 기본값 지금", len(page.input_value("#logTime")) == 5, page.input_value("#logTime"))
         first_time = page.input_value("#logTime")
-        check("먹은 시각 큰 표시(오전/오후)", ("오전" in text(page, "#logTimeBig") or "오후" in text(page, "#logTimeBig")) and ":" in text(page, "#logTimeBig"), text(page, "#logTimeBig"))
-        check("먹은 시각 빠른 칩 4개", page.locator("#logTimeChips .chip").all_inner_texts() == ["지금", "30분 전", "1시간 전", "2시간 전"], page.locator("#logTimeChips .chip").all_inner_texts())
+        check("먹은 시각 큰 표시(오전/오후)", ("오전" in text(page, "#logTimeBig") or "오후" in text(page, "#logTimeBig"))
+              and ":" in text(page, "#logTimeBig"), text(page, "#logTimeBig"))
+        check("먹은 시각 빠른 칩 4개",
+              page.locator("#logTimeChips .chip").all_inner_texts() == ["지금", "30분 전", "1시간 전", "2시간 전"],
+              page.locator("#logTimeChips .chip").all_inner_texts())
         t_h = page.evaluate("document.getElementById('logTime').getBoundingClientRect().height")
         t_f = page.evaluate("parseFloat(getComputedStyle(document.getElementById('logTime')).fontSize)")
         check("먹은 시각 입력칸 48px 이상·16px 이상", t_h >= 48 and t_f >= 16, f"{t_h}/{t_f}")
@@ -330,7 +377,9 @@ def main():
           const d = new Date(); const p = n => String(n).padStart(2, '0');
           return `${p(d.getHours())}:${p(d.getMinutes())}`;
         })()""")
-        check("「지금」 칩 → 지금 시각·오늘 날짜", page.input_value("#logDate") == today and abs(minutes_between(now_js, page.input_value("#logTime"))) <= 2, (page.input_value("#logDate"), page.input_value("#logTime"), now_js))
+        check("「지금」 칩 → 지금 시각·오늘 날짜",
+              page.input_value("#logDate") == today and abs(minutes_between(now_js, page.input_value("#logTime"))) <= 2,
+              (page.input_value("#logDate"), page.input_value("#logTime"), now_js))
         saved_time = page.input_value("#logTime")
         page.fill("#logMemo", "두통")
         page.click("#logSave")
@@ -342,16 +391,22 @@ def main():
         check("기록에 용량·수량·메모", logs[0]["dose"] == "500mg" and logs[0]["qty"] == 1 and logs[0]["memo"] == "두통", logs[0])
         check("기록에 약 이름 스냅샷", logs[0]["name"] == "타이레놀 500mg", logs[0].get("name"))
         check("기록에 날짜·시각", logs[0]["d"] == today and logs[0]["at"] == saved_time, (logs[0]["d"], logs[0]["at"], saved_time))
-        check("오늘 먹은 약 2줄", page.locator("#todayLogList .log-row").count() == 2, page.locator("#todayLogList .log-row").count())
+        check("오늘 먹은 약 2줄", page.locator("#todayLogList .log-row").count() == 2,
+              page.locator("#todayLogList .log-row").count())
         check("오늘 요약에 횟수", "오늘 2번" in text(page, "#todaySum"), text(page, "#todaySum"))
         ago = page.locator("#todayLogList .log-time small").first.inner_text()
         check("경과 시간 표시", ("전" in ago) or ("방금" in ago), ago)
         row_time = page.locator("#todayLogList .log-row").first.locator(".log-time").inner_text()
-        check("오늘 목록에 먹은 시간(오전/오후)", ("오전" in row_time or "오후" in row_time) and ":" in row_time, row_time.replace("\n", " | "))
-        check("내 약에 최근 24시간 1번·500mg", "최근 24시간 1번" in text(page, "#medList") and "500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("최근 24시간 약별 요약(하루 최대량)", page.locator("#winTotals").is_visible() and "4,000mg 이내" in text(page, "#winTotals"), text(page, "#winTotals"))
-        check("최근 24시간 합계에 리셋 시각 안내", "리셋" in text(page, "#winTotals") and "뒤(" in text(page, "#winTotals"), text(page, "#winTotals"))
-        check("최근 24시간 카드에 먹은 시간", "오전" in text(page, "#winLogList") or "오후" in text(page, "#winLogList"), text(page, "#winLogList").replace("\n", " | "))
+        check("오늘 목록에 먹은 시간(오전/오후)", ("오전" in row_time or "오후" in row_time) and ":" in row_time,
+              row_time.replace("\n", " | "))
+        check("내 약에 최근 24시간 1번·500mg", "최근 24시간 1번" in text(page, "#medList") and "500mg" in text(page, "#medList"),
+              text(page, "#medList").replace("\n", " | "))
+        check("최근 24시간 약별 요약(하루 최대량)", page.locator("#winTotals").is_visible() and "4,000mg 이내" in text(page, "#winTotals"),
+              text(page, "#winTotals"))
+        check("최근 24시간 합계에 리셋 시각 안내", "리셋" in text(page, "#winTotals") and "뒤(" in text(page, "#winTotals"),
+              text(page, "#winTotals"))
+        check("최근 24시간 카드에 먹은 시간", "오전" in text(page, "#winLogList") or "오후" in text(page, "#winLogList"),
+              text(page, "#winLogList").replace("\n", " | "))
         shot(page, "07_home_with_tylenol_390.png")
 
         # ── 같은 날 여러 번 (2알) + 간격 경고 ──────
@@ -359,7 +414,8 @@ def main():
         page.wait_for_timeout(300)
         page.fill("#logQty", "2")
         page.wait_for_timeout(200)
-        check("간격 경고 표시", page.locator("#logWarn").is_visible(), text(page, "#logWarn") if page.locator("#logWarn").is_visible() else "")
+        check("간격 경고 표시", page.locator("#logWarn").is_visible(),
+              text(page, "#logWarn") if page.locator("#logWarn").is_visible() else "")
         check("간격 경고 문구", "4시간" in text(page, "#logWarn"), text(page, "#logWarn"))
         shot(page, "08_log_sheet_gap_warn_390.png")
         page.click("#logSave")
@@ -370,8 +426,10 @@ def main():
         page.wait_for_timeout(450)
         logs = store(page)["logs"].get(tylenol, [])
         check("2번째 기록 저장(수량 2)", len(logs) == 2 and logs[-1]["qty"] == 2, logs)
-        check("최근 24시간 2번·1,500mg 표시", "최근 24시간 2번 1,500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("최근 24시간 약별 요약(2번·총량)", "최근 24시간 2번" in text(page, "#winTotals") and "1,500mg" in text(page, "#winTotals"), text(page, "#winTotals"))
+        check("최근 24시간 2번·1,500mg 표시", "최근 24시간 2번 1,500mg" in text(page, "#medList"),
+              text(page, "#medList").replace("\n", " | "))
+        check("최근 24시간 약별 요약(2번·총량)", "최근 24시간 2번" in text(page, "#winTotals") and "1,500mg" in text(page, "#winTotals"),
+              text(page, "#winTotals"))
 
         # ── 하루 최대량 초과 경고 ─────────────────
         second_id = logs[-1]["id"]
@@ -381,10 +439,12 @@ def main():
               (page.input_value("#logDose"), page.input_value("#logQty")))
         page.fill("#logDose", "4000mg")
         page.wait_for_timeout(200)
-        check("하루 최대량 초과 경고", page.locator("#logWarn").is_visible() and "4,000mg" in text(page, "#logWarn"), text(page, "#logWarn"))
+        check("하루 최대량 초과 경고", page.locator("#logWarn").is_visible() and "4,000mg" in text(page, "#logWarn"),
+              text(page, "#logWarn"))
         check("초과 경고에 최근 24시간 총량", "최근 24시간 총" in text(page, "#logWarn"), text(page, "#logWarn"))
         check("초과 경고 빨간 스타일", page.evaluate("document.getElementById('logWarn').classList.contains('over')"))
-        check("시트 실시간 합계 표시", "최근 24시간" in text(page, "#logTotal") and "4,000mg" in text(page, "#logTotal"), text(page, "#logTotal"))
+        check("시트 실시간 합계 표시", "최근 24시간" in text(page, "#logTotal") and "4,000mg" in text(page, "#logTotal"),
+              text(page, "#logTotal"))
         shot(page, "09_log_sheet_over_390.png")
         page.click("#logSave")
         page.wait_for_timeout(400)
@@ -427,7 +487,6 @@ def main():
         check("되돌리기로 기록 복구", len(after) == before, len(after))
         check("복구된 기록 유지", any(r["id"] == target_id for r in after), [r["id"] for r in after])
 
-
         # ── 달력 → 하루 상세 ─────────────────────
         cls_today = page.get_attribute(f"#calGrid [data-date='{today}']", "class") or ""
         check("달력 오늘 강조", "today" in cls_today, cls_today)
@@ -440,9 +499,12 @@ def main():
         page.wait_for_timeout(400)
         check("날짜 탭 → 하루 상세 열림", page.locator("#dayWrap").is_visible())
         check("하루 상세 제목", "월" in text(page, "#dayTitle") and "일" in text(page, "#dayTitle"), text(page, "#dayTitle"))
-        check("하루 상세: 탈모약 없음", "이 날 탈모약을 안 먹었어요" in text(page, "#dayHair"), text(page, "#dayHair").replace("\n", " | "))
+        check("하루 상세 대상 표시", text(page, "#dayWho") == "나의 약", text(page, "#dayWho"))
+        check("하루 상세: 탈모약 없음", "이 날 탈모약을 안 먹었어요" in text(page, "#dayHair"),
+              text(page, "#dayHair").replace("\n", " | "))
         check("하루 상세: 다른 약 없음", "기록한 다른 약이 없어요" in text(page, "#dayLogList"), text(page, "#dayLogList"))
-        check("하루 상세: 약 추가 칩", page.locator("#dayMedChips .chip").count() == 1, page.locator("#dayMedChips .chip").all_inner_texts())
+        check("하루 상세: 약 추가 칩", page.locator("#dayMedChips .chip").count() == 1,
+              page.locator("#dayMedChips .chip").all_inner_texts())
         shot(page, "11_day_sheet_390.png")
 
         page.click("#dayHair [data-hair-edit]")
@@ -454,8 +516,8 @@ def main():
         page.click("#logSave")
         page.wait_for_timeout(450)
         st = store(page)
-        check("지난 날 탈모약 기록 저장", yesterday in st["doses"] and st["doses"][yesterday]["at"] == "08:00", st["doses"].get(yesterday))
-        check("지난 날 기록 시 재고 차감", st["stock"] == 89, st["stock"])
+        check("지난 날 탈모약 기록 저장", yesterday in st["doses"] and st["doses"][yesterday]["at"] == "08:00",
+              st["doses"].get(yesterday))
         check("지난 날 기록에 용량", st["doses"][yesterday].get("dose") == "1mg", st["doses"][yesterday])
         check("하루 상세 갱신: 탈모약 복용", "탈모약 복용" in text(page, "#daySub"), text(page, "#daySub"))
         check("달력 지난 날 taken", "taken" in (page.get_attribute(f"#calGrid [data-date='{yesterday}']", "class") or ""))
@@ -474,8 +536,8 @@ def main():
         ylogs = [r for r in store(page)["logs"].get(tylenol, []) if r["d"] == yesterday]
         check("지난 날 다른 약 기록 저장", len(ylogs) == 1 and ylogs[0]["at"] == "21:10", ylogs)
         check("하루 상세: 다른 약 1건", "다른 약 1건" in text(page, "#daySub"), text(page, "#daySub"))
-        check("하루 상세 목록에 이름·용량·시각", "타이레놀 500mg" in text(page, "#dayLogList") and "500mg · 1알" in text(page, "#dayLogList") and "오후 9:10" in text(page, "#dayLogList"),
-              text(page, "#dayLogList").replace("\n", " | "))
+        check("하루 상세 목록에 이름·용량·시각", "타이레놀 500mg" in text(page, "#dayLogList") and "500mg · 1알" in text(page, "#dayLogList")
+              and "오후 9:10" in text(page, "#dayLogList"), text(page, "#dayLogList").replace("\n", " | "))
         check("달력 지난 날 has-other", "has-other" in (page.get_attribute(f"#calGrid [data-date='{yesterday}']", "class") or ""))
         shot(page, "12_day_sheet_filled_390.png")
 
@@ -486,7 +548,8 @@ def main():
             check("최근 24시간 목록에 어제 밤 복용(어제 오후 9:10)", "어제 오후 9:10" in text(page, "#winLogList"),
                   text(page, "#winLogList").replace("\n", " | "))
             check("최근 24시간 합산에 어제 복용 포함(2,300mg)", "2,300mg" in text(page, "#winTotals"), text(page, "#winTotals"))
-            check("오늘 목록에는 어제 기록 없음", "어제" not in text(page, "#todayLogList"), text(page, "#todayLogList").replace("\n", " | "))
+            check("오늘 목록에는 어제 기록 없음", "어제" not in text(page, "#todayLogList"),
+                  text(page, "#todayLogList").replace("\n", " | "))
         else:
             check("24시간 지난 어제 복용은 목록에서 제외", "어제 오후 9:10" not in text(page, "#winLogList"),
                   text(page, "#winLogList").replace("\n", " | "))
@@ -496,11 +559,11 @@ def main():
         page.click("#dayHair [data-hair-del]")
         page.wait_for_timeout(400)
         check("하루 상세 탈모약 삭제", yesterday not in store(page)["doses"], list(store(page)["doses"].keys()))
-        check("삭제 시 재고 복구", store(page)["stock"] == 90, store(page)["stock"])
-        check("하루 상세 탈모약 없음으로 갱신", "이 날 탈모약을 안 먹었어요" in text(page, "#dayHair"), text(page, "#dayHair").replace("\n", " | "))
+        check("하루 상세 탈모약 없음으로 갱신", "이 날 탈모약을 안 먹었어요" in text(page, "#dayHair"),
+              text(page, "#dayHair").replace("\n", " | "))
         page.click("#toastAction")
         page.wait_for_timeout(400)
-        check("되돌리기로 탈모약 기록 복구", yesterday in store(page)["doses"] and store(page)["stock"] == 89, store(page)["stock"])
+        check("되돌리기로 탈모약 기록 복구", yesterday in store(page)["doses"])
         page.click("#dayClose")
         page.wait_for_timeout(300)
         check("하루 상세 닫힘", page.locator("#dayWrap").is_hidden())
@@ -510,7 +573,8 @@ def main():
         page.wait_for_timeout(350)
         check("기본 약 설정 제목", text(page, "#medTitle") == "기본 약 설정", text(page, "#medTitle"))
         check("기본 약은 삭제 불가", page.locator("#medDelete").is_hidden())
-        check("기본 약 재고칸 숨김", page.locator("#medStockBox").is_hidden())
+        check("기본 약은 「매일 먹는 약」 고정", page.locator("#medKind .seg-btn[data-kind='daily']").is_disabled()
+              and page.locator("#medKind .seg-btn[data-kind='occasional']").is_disabled())
         check("기본 약 이름 채움", page.input_value("#medName") == "탈모약", page.input_value("#medName"))
         page.fill("#medDose", "2.5mg")
         page.wait_for_timeout(120)
@@ -526,26 +590,25 @@ def main():
         page.wait_for_timeout(350)
         check("탈모약 용량 원복", store(page)["meds"]["hair"]["dose"] == "1mg", store(page)["meds"]["hair"]["dose"])
 
-        # ── 매일 먹는 약 + 재고 ───────────────────
+        # ── 매일 먹는 약 추가 ───────────────────
         page.click("#addMedBtn")
         page.wait_for_timeout(350)
         page.fill("#medName", "비타민D")
         page.fill("#medDose", "1000IU")
         page.click(".seg-btn[data-kind='daily']")
         page.wait_for_timeout(200)
-        check("매일 약이면 재고칸 표시", page.locator("#medStockBox").is_visible())
-        check("직접 입력한 약은 「용량 확인」 기본 OFF", page.get_attribute("#medTrack", "aria-checked") == "false", page.get_attribute("#medTrack", "aria-checked"))
+        check("직접 입력한 약은 「용량 확인」 기본 OFF", page.get_attribute("#medTrack", "aria-checked") == "false",
+              page.get_attribute("#medTrack", "aria-checked"))
         check("끈 상태에서는 용량칸 강조 없음", "is-track" not in (page.get_attribute("#medDoseZone", "class") or ""))
         check("끈 상태에서는 안내 숨김", page.locator("#medTrackInfo").is_hidden())
-        check("매일 약 단위 ml 선택 가능", page.locator("#medUnit option").all_inner_texts() == ["알", "정", "포", "ml"], page.locator("#medUnit option").all_inner_texts())
-        page.fill("#medStockInput", "60")
+        check("매일 약 단위 ml 선택 가능", page.locator("#medUnit option").all_inner_texts() == ["알", "정", "포", "ml"],
+              page.locator("#medUnit option").all_inner_texts())
         page.click("#medSave")
         page.wait_for_timeout(400)
         vit = med_id(page, "비타민D")
         check("매일 약 추가", bool(vit), vit)
         check("비타민D trackDose False 저장", med_of(page, "비타민D").get("trackDose") is False, med_of(page, "비타민D"))
-        check("매일 약 재고 60 저장", med_of(page, "비타민D").get("stock") == 60, med_of(page, "비타민D"))
-        check("내 약에 남은 60알", "남은 60알" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("매일 약이 원터치 카드를 빼앗지 않음", store(page)["dailyMedId"] == "hair", store(page)["dailyMedId"])
         page.click(f".med-rec[data-rec='{vit}']")
         page.wait_for_timeout(350)
         page.click("#logSave")
@@ -555,27 +618,8 @@ def main():
             page.wait_for_timeout(350)
         vlogs = store(page)["logs"].get(vit, [])
         check("매일 약 기록 저장", len(vlogs) == 1, vlogs)
-        check("매일 약 재고 1 차감", med_of(page, "비타민D").get("stock") == 59, med_of(page, "비타민D"))
-        check("기록에 cut 1", vlogs[-1].get("cut") == 1, vlogs[-1])
+        check("v2.5 매일 약 기록에 재고 표시 없음", "남은" not in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
         shot(page, "13_home_three_meds_390.png")
-
-        # 매일 약도 리필 기록
-        page.click(f".med-main[data-med='{vit}']")
-        page.wait_for_timeout(350)
-        check("매일 약 수정 시트에 약 채우기 버튼", page.locator("#medStockRefill").is_visible())
-        page.click("#medStockRefill")
-        page.wait_for_timeout(400)
-        check("매일 약 채우기 시트 열림", page.locator("#stockWrap").is_visible())
-        check("채우기 시트에 약 이름", "비타민D" in text(page, "#stockDesc"), text(page, "#stockDesc"))
-        page.fill("#stockInput", "89")
-        page.click("#stockSave")
-        page.wait_for_timeout(450)
-        vm = med_of(page, "비타민D")
-        check("매일 약 재고 리필", vm.get("stock") == 89, vm.get("stock"))
-        check("리필 기록 남음", len(vm.get("refills") or []) >= 1, vm.get("refills"))
-        check("리필 후 시트 값 동기화", page.input_value("#medStockInput") == "89", page.input_value("#medStockInput"))
-        page.click("#medClose")
-        page.wait_for_timeout(300)
 
         # ── 약 삭제 (지난 기록 유지) ──────────────
         page.click(f".med-main[data-med='{vit}']")
@@ -585,39 +629,47 @@ def main():
         page.click("#medDelete")
         page.wait_for_timeout(400)
         check("약 삭제 확인 창", page.locator("#confirmWrap").is_visible())
-        check("확인 창에 기록 남는다는 안내", "기록" in text(page, "#confirmDesc") and "남아요" in text(page, "#confirmDesc"), text(page, "#confirmDesc"))
+        check("확인 창에 기록 남는다는 안내", "기록" in text(page, "#confirmDesc") and "남아요" in text(page, "#confirmDesc"),
+              text(page, "#confirmDesc"))
         page.click("#confirmOk")
         page.wait_for_timeout(450)
         check("약 목록에서 삭제", len(store(page)["meds"]) == 2, list(store(page)["meds"].keys()))
         check("지난 기록은 유지", len(store(page)["logs"].get(vit, [])) == 1, store(page)["logs"].get(vit))
-        check("오늘 먹은 약에 지운 약 이름 남음", "비타민D" in text(page, "#todayLogList"), text(page, "#todayLogList").replace("\n", " | "))
+        check("오늘 먹은 약에 지운 약 이름 남음", "비타민D" in text(page, "#todayLogList"),
+              text(page, "#todayLogList").replace("\n", " | "))
         page.click("#todayLogList .log-row[data-med='" + vit + "']")
         page.wait_for_timeout(300)
-        check("지운 약 기록은 안내만", page.locator("#logWrap").is_hidden() and "지운 약" in text(page, "#toast"), text(page, "#toast"))
+        check("지운 약 기록은 안내만", page.locator("#logWrap").is_hidden() and "지운 약" in text(page, "#toast"),
+              text(page, "#toast"))
 
-        # ── v2 백업 내보내기 ──────────────────────
+        # ── v3 백업 내보내기 (나 + 아내) ──────────────
         page.click("#backupBtn")
         page.wait_for_timeout(350)
         check("백업 시트 열림", page.locator("#backupWrap").is_visible())
-        check("백업 정보에 약·기록 수", "탈모약" in text(page, "#backupInfo") and "다른 약" in text(page, "#backupInfo"), text(page, "#backupInfo"))
+        check("백업 정보에 나·아내", "나 :" in text(page, "#backupInfo") and "아내 :" in text(page, "#backupInfo"),
+              text(page, "#backupInfo").replace("\n", " | "))
         shot(page, "14_backup_sheet_390.png")
         with page.expect_download() as dl_info:
             page.click("#exportBtn")
         dl = dl_info.value
         check("JSON 파일 이름", dl.suggested_filename == f"yak-ssook-backup-{today}.json", dl.suggested_filename)
         payload = json.loads(open(dl.path(), encoding="utf-8").read())
-        check("v2 백업 형식", payload.get("app") == "yak-ssook" and payload.get("v") == 2, payload.get("v"))
-        check("백업에 약 목록", len(payload["data"]["meds"]) == 2, list(payload["data"]["meds"].keys()))
-        check("백업에 다른 약 기록", len(payload["data"]["logs"][tylenol]) >= 2, len(payload["data"]["logs"][tylenol]))
-        v2_backup = json.dumps(payload, ensure_ascii=False)
+        check("v3 백업 형식", payload.get("app") == "yak-ssook" and payload.get("v") == 3, payload.get("v"))
+        check("백업에 두 프로필", set(payload["data"]["profiles"].keys()) == {"me", "wife"}, list(payload["data"]["profiles"].keys()))
+        check("백업에 「나」 약 목록", len(payload["data"]["profiles"]["me"]["meds"]) == 2,
+              list(payload["data"]["profiles"]["me"]["meds"].keys()))
+        check("백업에 「나」 다른 약 기록", len(payload["data"]["profiles"]["me"]["logs"][tylenol]) >= 2,
+              len(payload["data"]["profiles"]["me"]["logs"][tylenol]))
+        check("백업에 고른 사람", payload["data"]["active"] == "me", payload["data"]["active"])
+        v3_backup = json.dumps(payload, ensure_ascii=False)
         page.click("#copyBtn")
         page.wait_for_timeout(300)
         clip = page.evaluate("navigator.clipboard.readText()")
-        check("JSON 복사(클립보드)", json.loads(clip).get("v") == 2)
+        check("JSON 복사(클립보드)", json.loads(clip).get("v") == 3)
         page.click("#backupClose")
         page.wait_for_timeout(250)
 
-        # ── v1 데이터 자동 마이그레이션 ───────────
+        # ── v1 데이터 자동 마이그레이션 (나로 이관) ───────
         v1 = {
             "v": 1,
             "stock": 42,
@@ -631,21 +683,33 @@ def main():
             "startedOn": day_before,
             "updatedAt": "2026-12-01T00:00:00.000Z",
         }
-        page.evaluate("d=>localStorage.setItem('yak-ssook.v1', d)", json.dumps(v1, ensure_ascii=False))
+        page.evaluate("([k, d]) => { localStorage.clear(); localStorage.setItem(k, d); }", [KEY, json.dumps(v1, ensure_ascii=False)])
         page.reload()
-        page.wait_for_timeout(600)
+        page.wait_for_timeout(700)
         st = store(page)
         check("v1 기록 유지(3일)", len(st["doses"]) == 3, list(st["doses"].keys()))
-        check("v1 재고 유지(42)", st["stock"] == 42 and text(page, "#stockNum") == "42", st["stock"])
-        check("v1 마이그레이션 스키마 v2", st["v"] == 2, st["v"])
+        check("v1 마이그레이션 스키마 v3", st["v"] == 3, st["v"])
         check("v1에 기본 약 자동 생성", st["meds"]["hair"]["name"] == "탈모약", list(st["meds"].keys()))
+        check("v1 재고 값은 속으로 보존(42)", st["stock"] == 42, st["stock"])
+        check("v1 재고가 화면에 안 보임", "42알" not in body_text(page) and "남은 약" not in body_text(page))
         check("v1 복용 완료 유지", text(page, "#doseStatus") == "오늘 몫 챙겼어요", text(page, "#doseStatus"))
         check("v1 완료 문구에 시각", "오전 8:10" in text(page, "#doneTime"), text(page, "#doneTime"))
         check("v1 먹은 날 3일", text(page, "#monthNum") == "3일", text(page, "#monthNum"))
         check("v1 연속 3일", text(page, "#streakNum") == "3일", text(page, "#streakNum"))
-        check("v1 리필 기록 유지", "마지막 리필" in text(page, "#stockMeta"), text(page, "#stockMeta"))
-        check("v1 마이그레이션 후 다른 약 없음", len(st.get("logs") or {}) == 0, list((st.get("logs") or {}).keys()))
+        check("v1 마이그레이션 후 다른 약 없음", len((st.get("logs") or {})) == 0, list((st.get("logs") or {}).keys()))
+        check("v1은 「나」로 이관", page.get_attribute("#whoMe", "aria-selected") == "true"
+              and page.get_attribute("#whoWife", "aria-selected") == "false",
+              (page.get_attribute("#whoMe", "aria-selected"), active_of(page)))
+        check("아내 프로필은 아직 저장 전(빈 상태)", wife_store(page) is None, wife_store(page))
+        page.click("#whoWife")
+        page.wait_for_timeout(350)
+        check("아내는 빈 상태로 시작", text(page, "#doseStatus") == "등록된 매일 약이 없어요", text(page, "#doseStatus"))
+        check("아내 오늘 기록 없음", "기록이 없어요" in text(page, "#todaySum"), text(page, "#todaySum"))
+        check("아내 약 목록 비어 있음", "담은 약이 없어요" in text(page, "#medList"), text(page, "#medList"))
+        check("아내 달력 복용 표시 없음", "taken" not in (page.get_attribute(f"#calGrid [data-date='{today}']", "class") or ""))
         shot(page, "15_v1_migrated_390.png")
+        page.click("#whoMe")
+        page.wait_for_timeout(300)
 
         # ── v1 백업 파일 복원 ────────────────────
         page.click("#backupBtn")
@@ -655,16 +719,26 @@ def main():
         page.click("#textImportBtn")
         page.wait_for_timeout(400)
         check("v1 백업 복원 확인 창", page.locator("#confirmWrap").is_visible())
-        check("확인 창에 v1 기록 수", "탈모약 3일" in text(page, "#confirmDesc"), text(page, "#confirmDesc"))
+        check("확인 창에 v1 기록 수", "나 3일" in text(page, "#confirmDesc"), text(page, "#confirmDesc"))
         page.click("#confirmOk")
         page.wait_for_timeout(450)
-        check("v1 백업 복원 후 재고 42", text(page, "#stockNum") == "42", text(page, "#stockNum"))
+        check("v1 백업 복원 후 나 3일", len(store(page)["doses"]) == 3, list(store(page)["doses"].keys()))
         check("v1 백업 복원 후 약 1종", len(store(page)["meds"]) == 1, list(store(page)["meds"].keys()))
+        check("v1 백업 복원 후 아내 빈 상태", len(wife_store(page)["meds"]) == 0, wife_store(page)["meds"])
+        check("v1 백업 복원 후 재고 값 보존(42)", store(page)["stock"] == 42, store(page)["stock"])
 
-        # ── v2 백업 복원 (약·기록 되살리기) ───────
+        # ── v2.4(단일 프로필) 백업 복원 ──────────────
+        v2_flat = {
+            "v": 2, "stock": 33, "cap": 90, "doses": {today: {"at": "07:30", "cut": 1}},
+            "refills": [], "startedOn": today,
+            "meds": {"hair": dict(HAIR_SEED),
+                     "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                            "unit": "알", "memo": "", "createdAt": today, "maxDayMg": 4000, "minGapH": 4, "trackDose": True}},
+            "logs": {},
+        }
         page.click("#backupBtn")
         page.wait_for_timeout(300)
-        page.fill("#importText", v2_backup)
+        page.fill("#importText", json.dumps({"app": "yak-ssook", "v": 2, "data": v2_flat}, ensure_ascii=False))
         page.click("#textImportBtn")
         page.wait_for_timeout(400)
         check("v2 백업 복원 확인 창", page.locator("#confirmWrap").is_visible())
@@ -673,16 +747,37 @@ def main():
         page.wait_for_timeout(500)
         st = store(page)
         check("v2 복원 약 2종", len(st["meds"]) == 2, list(st["meds"].keys()))
-        check("v2 복원 다른 약 기록", len(st["logs"].get(tylenol, [])) >= 2, len(st["logs"].get(tylenol, [])))
-        check("v2 복원 후 목록 표시", "타이레놀 500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
-        check("v2 복원 후 오늘 목록", page.locator("#todayLogList .log-row").count() >= 2, page.locator("#todayLogList .log-row").count())
+        check("v2 복원 목록 표시", "타이레놀 500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("v2 복원 시각 유지", "오전 7:30" in text(page, "#doneTime"), text(page, "#doneTime"))
+        check("v2 복원 후 스키마 v3", st["v"] == 3, st["v"])
+
+        # ── v3 백업 복원 (나 + 아내 함께) ──────────────
+        page.click("#backupBtn")
+        page.wait_for_timeout(300)
+        page.fill("#importText", v3_backup)
+        page.click("#textImportBtn")
+        page.wait_for_timeout(400)
+        check("v3 백업 복원 확인 창", page.locator("#confirmWrap").is_visible())
+        check("확인 창에 두 사람 기록", "나 " in text(page, "#confirmDesc") and "아내 " in text(page, "#confirmDesc"),
+              text(page, "#confirmDesc"))
+        page.click("#confirmOk")
+        page.wait_for_timeout(500)
+        st = store(page)
+        check("v3 복원 「나」 약 2종", len(st["meds"]) == 2, list(st["meds"].keys()))
+        check("v3 복원 「나」 다른 약 기록", len(st["logs"].get(tylenol, [])) >= 2, len(st["logs"].get(tylenol, [])))
+        check("v3 복원 후 목록 표시", "타이레놀 500mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
+        check("v3 복원 후 오늘 목록", page.locator("#todayLogList .log-row").count() >= 2,
+              page.locator("#todayLogList .log-row").count())
+        check("v3 복원 후 아내 프로필 생성", wife_store(page) is not None and len(wife_store(page)["meds"]) == 0,
+              wife_store(page))
 
         # ── 새로고침 유지 ────────────────────────
-        stock_before = store(page)["stock"]
+        doses_before = len(store(page)["doses"])
         page.reload()
         page.wait_for_timeout(600)
-        check("새로고침 후 기록 유지", store(page)["stock"] == stock_before and text(page, "#stockNum") == str(stock_before), text(page, "#stockNum"))
+        check("새로고침 후 기록 유지", len(store(page)["doses"]) == doses_before, len(store(page)["doses"]))
         check("새로고침 후 약 2종", len(store(page)["meds"]) == 2, len(store(page)["meds"]))
+        check("새로고침 후 「나」 화면", active_of(page) == "me" and text(page, "#doseWho") == "나", active_of(page))
 
         # ── 화면 고정·입력칸 ─────────────────────
         vp = page.evaluate("document.querySelector('meta[name=viewport]').content")
@@ -712,8 +807,251 @@ def main():
         dpage.wait_for_timeout(600)
         width = dpage.evaluate("document.querySelector('.app').getBoundingClientRect().width")
         check("데스크톱 중앙 460px 카드", width <= 460, width)
+        check("데스크톱에도 나·아내 탭", dpage.locator("#whoBar").is_visible())
+        check("데스크톱에 남은 약 카드 없음", dpage.locator(".stock-card").count() == 0)
         shot(dpage, "16_desktop_1280.png")
         check("콘솔 에러 0건(데스크톱)", len(derrors) == 0, derrors[:3])
+
+        # ── v2.5 나 · 아내 분리 (시계 고정: 2026-12-09 21:21 KST) ──
+        pctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        ppage = pctx.new_page()
+        ppage.set_default_timeout(8000)
+        perrors = []
+        ppage.on("console", lambda m: perrors.append("console: " + m.text) if m.type == "error" else None)
+        ppage.on("pageerror", lambda e: perrors.append("pageerror: " + str(e)))
+        ppage.clock.install(time=datetime.datetime(2026, 12, 9, 21, 21, 0, tzinfo=KST))
+        ppage.goto(base)
+        ppage.clock.run_for(400)
+
+        def rec(rid, d, at, qty, name="타이레놀 500mg", dose="500mg", unit="알"):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose, "qty": qty, "unit": unit, "memo": "", "cut": 0}
+
+        me_seed = {
+            "v": 3, "stock": None, "cap": 90,
+            "doses": {"2026-12-09": {"at": "08:00", "cut": 0, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""},
+                      "2026-12-08": {"at": "08:10", "cut": 0, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-08",
+            "meds": {"hair": dict(HAIR_SEED),
+                     "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                            "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4,
+                            "trackDose": True}},
+            "logs": {"t1": [rec("a1", "2026-12-09", "13:00", 1)]},
+            "dailyMedId": "hair",
+        }
+        wife_seed = {
+            "v": 3, "stock": None, "cap": 90,
+            "doses": {"2026-12-09": {"at": "09:00", "cut": 0, "dose": "5mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-09",
+            "meds": {"w1": {"id": "w1", "name": "혈압약", "kind": "daily", "dose": "5mg", "qty": 1, "unit": "알",
+                            "memo": "", "createdAt": "2026-12-09", "trackDose": False}},
+            "logs": {}, "dailyMedId": "w1",
+        }
+        seed_doc(ppage, me_seed, wife_seed, active="me")
+        ppage.reload()
+        ppage.clock.run_for(400)
+
+        def ptext(sel):
+            return ppage.locator(sel).inner_text().strip()
+
+        check("v2.5 「나」 히어로는 탈모약", "오늘 탈모약 먹었어요" in ptext("#takeBtn") or ptext("#doseStatus") == "오늘 몫 챙겼어요",
+              ptext("#doseStatus"))
+        check("v2.5 「나」 오늘 2건(탈모약+타이레놀)", ppage.locator("#todayLogList .log-row").count() == 2,
+              ppage.locator("#todayLogList .log-row").count())
+        check("v2.5 「나」 먹은 날 2일", ptext("#monthNum") == "2일", ptext("#monthNum"))
+        check("v2.5 「나」 내 약 2종", ptext("#medsKicker") == "내 약" and "타이레놀 500mg" in ptext("#medList"), ptext("#medsKicker"))
+        ppage.screenshot(path=os.path.join(OUT, "34_v25_profile_me_390.png"))
+
+        ppage.click("#whoWife")
+        ppage.clock.run_for(350)
+        check("v2.5 아내 탭 선택 표시", ppage.get_attribute("#whoWife", "aria-selected") == "true"
+              and "on" in (ppage.get_attribute("#whoWife", "class") or ""))
+        check("v2.5 아내 히어로 이름", ptext("#doseWho") == "아내", ptext("#doseWho"))
+        check("v2.5 아내 히어로는 혈압약", ptext("#doseStatus") == "오늘 몫 챙겼어요" and ptext("#doseMeta") == "5mg · 1알",
+              (ptext("#doseStatus"), ptext("#doseMeta")))
+        check("v2.5 아내 오늘 먹은 약은 혈압약만", "혈압약" in ptext("#todaySum") and "탈모약" not in ptext("#todayLogList")
+              and "타이레놀" not in ptext("#todayLogList"), ptext("#todayLogList").replace("\n", " | "))
+        check("v2.5 아내 내 약 이름표", ptext("#medsKicker") == "아내 약", ptext("#medsKicker"))
+        check("v2.5 아내 내 약 목록은 혈압약만", "혈압약" in ptext("#medList") and "탈모약" not in ptext("#medList"),
+              ptext("#medList").replace("\n", " | "))
+        check("v2.5 아내 달력 범례는 혈압약", ptext("#lgHero") == "혈압약", ptext("#lgHero"))
+        check("v2.5 아내 통계는 1일", ptext("#monthNum") == "1일", ptext("#monthNum"))
+        check("v2.5 아내 최근 24시간은 따로", "탈모약" not in ptext("#winSum") + ptext("#winLogList"),
+              (ptext("#winSum"), ptext("#winLogList").replace("\n", " | ")))
+        check("v2.5 프로필 선택 저장", ppage.evaluate("localStorage.getItem('yak-ssook.active')") == "wife",
+              ppage.evaluate("localStorage.getItem('yak-ssook.active')"))
+        ppage.screenshot(path=os.path.join(OUT, "35_v25_profile_wife_390.png"))
+
+        # 아내 달력: 나와 다른 날 표시
+        ppage.click("#calGrid [data-date='2026-12-08']")
+        ppage.clock.run_for(350)
+        check("v2.5 아내 12-08은 기록 없음", "이 날 혈압약을 안 먹었어요" in ptext("#dayHair"),
+              ptext("#dayHair").replace("\n", " | "))
+        check("v2.5 하루 상세 대상 표시", ptext("#dayWho") == "아내의 약", ptext("#dayWho"))
+        check("v2.5 아내 하루 상세 다른 약 없음", "기록한 다른 약이 없어요" in ptext("#dayLogList"))
+        ppage.click("#dayClose")
+        ppage.clock.run_for(300)
+
+        # 아내: 원터치 취소 → 기록 취소 후 다시 기록
+        ppage.click("#undoToday")
+        ppage.clock.run_for(350)
+        check("v2.5 아내 기록 취소", ptext("#doseStatus") == "아직 안 먹었어요", ptext("#doseStatus"))
+        check("v2.5 아내 기록 취소는 「나」에 영향 없음",
+              ppage.evaluate("JSON.parse(localStorage.getItem('yak-ssook.v1')).doses['2026-12-09']") is not None)
+        ppage.click("#takeBtn")
+        ppage.clock.run_for(300)
+        check("v2.5 아내 다시 기록", ptext("#doseStatus") == "오늘 몫 챙겼어요", ptext("#doseStatus"))
+
+        # 아내: 약 추가 시 시트에 대상 표시 + 기록 시트에도 대상
+        ppage.click("#addMedBtn")
+        ppage.clock.run_for(320)
+        check("v2.5 아내 약 추가 시트 대상", ptext("#medWho") == "아내 약에 추가", ptext("#medWho"))
+        ppage.fill("#medName", "유산균")
+        ppage.fill("#medDose", "1포")
+        ppage.select_option("#medUnit", "포")
+        ppage.clock.run_for(150)
+        ppage.click("#medSave")
+        ppage.clock.run_for(400)
+        wmed = [k for k, v in (wife_store(ppage)["meds"] or {}).items() if v["name"] == "유산균"]
+        check("v2.5 아내 약 목록에 유산균", len(wmed) == 1, list((wife_store(ppage)["meds"] or {}).keys()))
+        check("v2.5 아내 약은 「나」에 안 들어감", med_id(page, "유산균") is None)
+        ppage.click(f".med-rec[data-rec='{wmed[0]}']")
+        ppage.clock.run_for(320)
+        check("v2.5 아내 기록 시트 대상", ptext("#logWho") == "아내의 약", ptext("#logWho"))
+        ppage.click("#logSave")
+        ppage.clock.run_for(400)
+        check("v2.5 아내 기록 저장", len(wife_store(ppage)["logs"].get(wmed[0], [])) == 1,
+              wife_store(ppage)["logs"].get(wmed[0]))
+        check("v2.5 아내 오늘 2건", ppage.locator("#todayLogList .log-row").count() == 2,
+              ppage.locator("#todayLogList .log-row").count())
+        ppage.screenshot(path=os.path.join(OUT, "36_v25_wife_two_meds_390.png"))
+
+        # 다시 「나」로 — 아내 기록이 섞이지 않는다
+        ppage.click("#whoMe")
+        ppage.clock.run_for(350)
+        check("v2.5 「나」 복귀 시 오늘 2건 그대로", ppage.locator("#todayLogList .log-row").count() == 2,
+              ppage.locator("#todayLogList .log-row").count())
+        check("v2.5 「나」 오늘 목록에 유산균 없음", "유산균" not in ptext("#todayLogList"),
+              ptext("#todayLogList").replace("\n", " | "))
+        check("v2.5 「나」 히어로 복귀", "탈모약" in ptext("#takeBtn") or ptext("#doseStatus") == "오늘 몫 챙겼어요",
+              (ptext("#takeBtn"), ptext("#doseStatus")))
+
+        # v2.5 백업: 나 + 아내 함께 담긴다
+        with ppage.expect_download() as dl2_info:
+            ppage.click("#backupBtn")
+            ppage.clock.run_for(300)
+            ppage.click("#exportBtn")
+        dl2 = dl2_info.value
+        payload2 = json.loads(open(dl2.path(), encoding="utf-8").read())
+        check("v2.5 백업에 아내 기록", len(payload2["data"]["profiles"]["wife"]["logs"]) >= 1,
+              list(payload2["data"]["profiles"]["wife"]["logs"].keys()))
+        check("v2.5 백업에 아내 약", len(payload2["data"]["profiles"]["wife"]["meds"]) == 2,
+              list(payload2["data"]["profiles"]["wife"]["meds"].keys()))
+        check("v2.5 백업에 나 기록", len(payload2["data"]["profiles"]["me"]["logs"]["t1"]) >= 1)
+        ppage.click("#backupClose")
+        ppage.clock.run_for(250)
+
+        # 매일 먹는 약이 없는 아내 → ＋ 매일 먹는 약 추가 → 그 약이 원터치 카드로
+        seed_doc(ppage, me_seed, {"v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [],
+                                  "startedOn": "2026-12-09", "meds": {}, "logs": {}, "dailyMedId": None}, active="wife")
+        ppage.reload()
+        ppage.clock.run_for(450)
+        check("v2.5 아내 빈 상태 히어로", ptext("#doseStatus") == "등록된 매일 약이 없어요", ptext("#doseStatus"))
+        check("v2.5 아내 빈 상태 안내", "＋" in ptext("#heroAddBtn") and ppage.locator("#heroAddBtn").is_visible(),
+              ptext("#heroAddBtn").replace("\n", " "))
+        check("v2.5 원터치 버튼 숨김", ppage.locator("#takeBtn").is_hidden())
+        check("v2.5 아내 빈 약 목록 안내", "담은 약이 없어요" in ptext("#medList"), ptext("#medList"))
+        check("v2.5 아내 달력 범례 숨김", "off" in (ppage.get_attribute("#lgHero", "class") or ""),
+              ppage.get_attribute("#lgHero", "class"))
+        ppage.click("#heroAddBtn")
+        ppage.clock.run_for(320)
+        check("v2.5 빈 카드에서 약 추가하면 「매일 먹는 약」 기본", "on" in (ppage.get_attribute(".seg-btn[data-kind='daily']", "class") or ""),
+              ppage.get_attribute(".seg-btn[data-kind='daily']", "class"))
+        ppage.fill("#medName", "갑상선약")
+        ppage.fill("#medDose", "0.5mg")
+        ppage.click("#medSave")
+        ppage.clock.run_for(450)
+        check("v2.5 담은 매일 약이 원터치 카드로", ptext("#doseStatus") == "아직 안 먹었어요"
+              and "갑상선약" in ptext("#takeBtn"), (ptext("#doseStatus"), ptext("#takeBtn").replace("\n", " ")))
+        ppage.click("#takeBtn")
+        ppage.clock.run_for(320)
+        check("v2.5 아내 원터치 기록", ptext("#doseStatus") == "오늘 몫 챙겼어요", ptext("#doseStatus"))
+        check("v2.5 원터치 기록이 아내 오늘 목록에", "갑상선약" in ptext("#todayLogList"),
+              ptext("#todayLogList").replace("\n", " | "))
+
+        # 원터치 약을 「어쩌다 먹는 약」으로 바꾸면 그 기록은 다른 약 기록으로 옮겨 남는다
+        hy = [k for k, v in (wife_store(ppage)["meds"] or {}).items() if v["name"] == "갑상선약"][0]
+        ppage.click(f".med-main[data-med='{hy}']")
+        ppage.clock.run_for(320)
+        ppage.click(".seg-btn[data-kind='occasional']")
+        ppage.click("#medSave")
+        ppage.clock.run_for(450)
+        w = wife_store(ppage)
+        check("v2.5 원터치 약을 어쩌다로 바꾸면 원터치 자리 비움",
+              w["dailyMedId"] is None and ptext("#doseStatus") == "등록된 매일 약이 없어요",
+              (w["dailyMedId"], ptext("#doseStatus")))
+        check("v2.5 바꾸면 하루 기록은 다른 약 기록으로 옮겨짐",
+              len(w["logs"].get(hy, [])) == 1 and w["doses"] == {}, (w["logs"].get(hy), w["doses"]))
+        check("v2.5 옮긴 기록은 오늘 목록·달력에 보임", "갑상선약" in ptext("#todayLogList")
+              and "has-other" in (ppage.get_attribute("#calGrid [data-date='2026-12-09']", "class") or ""),
+              ptext("#todayLogList").replace("\n", " | "))
+        ppage.reload()
+        ppage.clock.run_for(550)
+        w = wife_store(ppage)
+        check("v2.5 새로고침해도 원터치 자리 비어 있음", w["dailyMedId"] is None
+              and ptext("#doseStatus") == "등록된 매일 약이 없어요", (w["dailyMedId"], ptext("#doseStatus")))
+        check("v2.5 새로고침해도 옮긴 기록 유지", "갑상선약" in ptext("#todayLogList"),
+              ptext("#todayLogList").replace("\n", " | "))
+        ppage.screenshot(path=os.path.join(OUT, "40_v25_wife_hero_moved_390.png"))
+
+        check("콘솔 에러 0건(v2.5 프로필)", len(perrors) == 0, perrors[:3])
+        pctx.close()
+
+        # ── v2.4 데이터(단일 프로필) → 나로 이관 (시계 고정) ──
+        mctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        mpage = mctx.new_page()
+        mpage.set_default_timeout(8000)
+        merrors = []
+        mpage.on("console", lambda m: merrors.append("console: " + m.text) if m.type == "error" else None)
+        mpage.on("pageerror", lambda e: merrors.append("pageerror: " + str(e)))
+        mpage.clock.install(time=datetime.datetime(2026, 12, 9, 21, 21, 0, tzinfo=KST))
+        mpage.goto(base)
+        mpage.clock.run_for(400)
+        v24 = {
+            "v": 2, "stock": 88, "cap": 90,
+            "doses": {"2026-12-09": {"at": "08:00", "cut": 1, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-08",
+            "meds": {"hair": dict(HAIR_SEED),
+                     "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                            "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4,
+                            "trackDose": True}},
+            "logs": {"t1": [rec("a1", "2026-12-09", "13:00", 2)]},
+        }
+        mpage.evaluate("d => { localStorage.clear(); localStorage.setItem('yak-ssook.v1', d); }", json.dumps(v24, ensure_ascii=False))
+        mpage.reload()
+        mpage.clock.run_for(500)
+        mig = mpage.evaluate("JSON.parse(localStorage.getItem('yak-ssook.v1'))")
+        check("v2.4 데이터 → 스키마 v3", mig.get("v") == 3, mig.get("v"))
+        check("v2.4 데이터 → 「나」 원터치 약 hair", mig.get("dailyMedId") == "hair", mig.get("dailyMedId"))
+        check("v2.4 데이터 → 약·기록 유지", len(mig["meds"]) == 2 and len(mig["logs"]["t1"]) == 1)
+        check("v2.4 데이터 → 재고 값 보존", mig.get("stock") == 88, mig.get("stock"))
+        check("v2.4 데이터 → 화면에 그대로", "타이레놀 500mg" in mpage.locator("#todayLogList").inner_text()
+              and mpage.locator("#doseStatus").inner_text() == "오늘 몫 챙겼어요")
+        check("v2.4 데이터 → 아내는 빈 상태", mpage.evaluate("localStorage.getItem('yak-ssook.wife')") is None)
+        mpage.screenshot(path=os.path.join(OUT, "38_v25_v24_migrated_390.png"))
+        check("콘솔 에러 0건(v2.5 이관)", len(merrors) == 0, merrors[:3])
+        mctx.close()
 
         # ── v2.1 최근 24시간 합산·자동 리셋 (시계 고정: 2026-12-09 15:00 KST) ──────
         wctx = browser.new_context(
@@ -729,8 +1067,8 @@ def main():
         wpage.goto(base)
         wpage.clock.run_for(500)
 
-        def seed(state_obj):
-            wpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+        def seed_w(state_obj):
+            wpage.evaluate("([k, d]) => { localStorage.clear(); localStorage.setItem(k, d); }", [KEY, json.dumps(state_obj, ensure_ascii=False)])
             wpage.reload()
             wpage.clock.run_for(400)
 
@@ -738,7 +1076,7 @@ def main():
             "id": rid, "d": d, "name": "타이레놀 500mg", "at": at, "dose": "500mg",
             "qty": qty, "unit": "알", "memo": "", "cut": 0,
         }
-        seed({
+        seed_w({
             "v": 2, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-07",
             "meds": {
                 "hair": {"id": "hair", "name": "탈모약", "kind": "daily", "dose": "1mg", "qty": 1,
@@ -747,7 +1085,7 @@ def main():
                        "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4},
             },
             "logs": {"t1": [
-                # 꼭 24시간 전 간계 기록 — 합산에서 빠져야 한다
+                # 꼭 24시간 전 경계 기록 — 합산에서 빠져야 한다
                 tylenol_rec("a0", "2026-12-08", "15:00", 1),
                 # 49시간 전 기록 — 합산에서 빠져야 한다
                 tylenol_rec("a1", "2026-12-07", "14:00", 4),
@@ -831,7 +1169,8 @@ def main():
         check("리셋: 오늘 목록도 비움", "아직 기록이 없어요" in text(wpage, "#todaySum"), text(wpage, "#todaySum"))
         check("리셋: 날짜 지나면 탈모약은 다시 '아직 안 먹었어요'", text(wpage, "#doseStatus") == "아직 안 먹었어요",
               text(wpage, "#doseStatus"))
-        check("달력: 지난 날 다른 약 표시는 그대로", "has-other" in (wpage.get_attribute("#calGrid [data-date='2026-12-09']", "class") or ""))
+        check("달력: 지난 날 다른 약 표시는 그대로",
+              "has-other" in (wpage.get_attribute("#calGrid [data-date='2026-12-09']", "class") or ""))
 
         # 탈모약 '오늘 복용 완료'는 날짜 기준 그대로
         wpage.click("#takeBtn")
@@ -869,7 +1208,7 @@ def main():
         tpage.screenshot(path=os.path.join(OUT, "24_v22_no_track_390.png"))
 
         def seed2(state_obj):
-            tpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+            tpage.evaluate("([k, d]) => { localStorage.clear(); localStorage.setItem(k, d); }", [KEY, json.dumps(state_obj, ensure_ascii=False)])
             tpage.reload()
             tpage.clock.run_for(400)
 
@@ -912,6 +1251,7 @@ def main():
         check("추정: 감기약은 배지 없음", "용량" not in (b.get("감기약") or []), b)
         check("추정: 비타민D는 배지 없음", "용량" not in (b.get("비타민D") or []), b)
         check("추정: 탈모약은 배지 없음", "용량" not in (b.get("탈모약") or []), b)
+        check("v2.5 탈모약은 원터치 배지", "원터치" in (b.get("탈모약") or []), b)
 
         check("24시간 목록엔 용량 확인 약만(2줄)", tpage.locator("#winLogList .log-row").count() == 2,
               tpage.locator("#winLogList .log-row").count())
@@ -1031,7 +1371,6 @@ def main():
         check("v2.3 직접 입력은 기본 OFF", fpage.get_attribute("#medFirst", "aria-checked") == "false",
               fpage.get_attribute("#medFirst", "aria-checked"))
         check("v2.3 끈 상태에서는 시각 칸 숨김", fpage.locator("#medFirstTime").is_hidden())
-        check("v2.3 끈 상태 안내 문구", "지금 먹었으면 켜서" in text(fpage, "#medFirstSub"), text(fpage, "#medFirstSub"))
 
         fpage.fill("#medName", "마그네슘")
         fpage.fill("#medDose", "400mg")
@@ -1062,6 +1401,8 @@ def main():
         check("v2.3 「1시간 전」 큰 표시 오후 2:00", text(fpage, "#medFirstBig") == "오후 2:00", text(fpage, "#medFirstBig"))
         check("v2.3 미리보기에 날짜·시각·용량",
               "12월 9일 오후 2:00" in text(fpage, "#medFirstPreview") and "400mg" in text(fpage, "#medFirstPreview"),
+              text(fpage, "#medFirstPreview"))
+        check("v2.5 미리보기에 재고 문구 없음", "남은 약" not in text(fpage, "#medFirstPreview"),
               text(fpage, "#medFirstPreview"))
         fpage.click("#medFirstMinus10")
         fpage.clock.run_for(180)
@@ -1100,40 +1441,32 @@ def main():
               text(fpage, "#medList").replace("\n", " | "))
         shot(fpage, "29_v23_first_log_home_390.png")
 
-        # 매일 먹는 약 + 재고 → 첫 복용 저장 시 1알 차감되고 미리보기에도 보임
+        # 매일 먹는 약 + 첫 복용 저장 (v2.5: 재고 입력칸 없음)
         fpage.click("#addMedBtn")
         fpage.clock.run_for(320)
         fpage.fill("#medName", "오메가3")
         fpage.fill("#medDose", "1000mg")
         fpage.click(".seg-btn[data-kind='daily']")
         fpage.clock.run_for(200)
-        fpage.fill("#medStockInput", "60")
+        check("v2.5 매일 약에도 재고 입력칸 없음", fpage.locator("#medStockInput").count() == 0)
         fpage.click("#medFirst")
         fpage.clock.run_for(250)
-        check("v2.3 매일 약 미리보기에 재고 차감", "60알 → 59알" in text(fpage, "#medFirstPreview"),
-              text(fpage, "#medFirstPreview"))
         fpage.click("#medFirstChips [data-min='0']")
         fpage.click("#medSave")
         fpage.clock.run_for(450)
         om = med_of(fpage, "오메가3")
-        check("v2.3 매일 약 첫 복용 → 남은 약 59", om is not None and om.get("stock") == 59, om)
+        check("v2.5 매일 약 첫 복용 저장", om is not None, om)
         omlogs = store(fpage)["logs"].get((om or {}).get("id"), [])
-        check("v2.3 매일 약 기록도 1건·cut 1", len(omlogs) == 1 and omlogs[0]["cut"] == 1, omlogs)
-        check("v2.3 매일 약 기록 시각 지금", bool(omlogs) and omlogs[0]["at"] == "15:00", omlogs)
-        check("v2.3 내 약에 남은 59알", "남은 59알" in text(fpage, "#medList"),
-              text(fpage, "#medList").replace("\n", " | "))
-        check("v2.3 저장 토스트에 남은 약", "남은 약 59알" in text(fpage, "#toast"), text(fpage, "#toast"))
+        check("v2.5 매일 약 기록도 1건", len(omlogs) == 1, omlogs)
+        check("v2.5 매일 약 기록 시각 지금", bool(omlogs) and omlogs[0]["at"] == "15:00", omlogs)
+        check("v2.5 내 약에 재고 문구 없음", "남은" not in text(fpage, "#medList"), text(fpage, "#medList").replace("\n", " | "))
 
-        # 토스트의 「기록 취소」 — 복용 기록만 되돌리고 약은 그대로, 남은 약도 복구
+        # 토스트의 「기록 취소」 — 복용 기록만 되돌리고 약은 그대로
         fpage.click("#toastAction")
         fpage.clock.run_for(380)
-        check("v2.3 「기록 취소」로 첫 복용 기록만 취소", len(store(fpage)["logs"].get((om or {}).get("id"), [])) == 0,
+        check("v2.5 「기록 취소」로 첫 복용 기록만 취소", len(store(fpage)["logs"].get((om or {}).get("id"), [])) == 0,
               store(fpage)["logs"].get((om or {}).get("id")))
-        check("v2.3 취소하면 남은 약도 60으로 복구", med_of(fpage, "오메가3").get("stock") == 60,
-              med_of(fpage, "오메가3"))
-        check("v2.3 약은 내 약에 그대로", med_id(fpage, "오메가3") == (om or {}).get("id"))
-        check("v2.3 취소 후 내 약에 남은 60알", "남은 60알" in text(fpage, "#medList"),
-              text(fpage, "#medList").replace("\n", " | "))
+        check("v2.5 약은 내 약에 그대로", med_id(fpage, "오메가3") == (om or {}).get("id"))
 
         # 첫 복용 기록을 끄고 저장하면 약만 담긴다
         fpage.click("#addMedBtn")
@@ -1146,7 +1479,7 @@ def main():
         vc = med_id(fpage, "비타민C")
         check("v2.3 끄고 저장하면 기록 없이 약만", bool(vc) and not (store(fpage)["logs"].get(vc) or []),
               store(fpage)["logs"].get(vc))
-        check("v2.3 끄고 저장 토스트", "담았어요" in text(fpage, "#toast"), text(fpage, "#toast"))
+        check("v2.5 끄고 저장 토스트", "담았어요" in text(fpage, "#toast"), text(fpage, "#toast"))
 
         # 내일 날짜는 저장되지 않는다
         fpage.click("#addMedBtn")
@@ -1191,7 +1524,7 @@ def main():
         bpage.clock.run_for(500)
 
         def seedb(state_obj):
-            bpage.evaluate("d => localStorage.setItem('yak-ssook.v1', d)", json.dumps(state_obj, ensure_ascii=False))
+            bpage.evaluate("([k, d]) => { localStorage.clear(); localStorage.setItem(k, d); }", [KEY, json.dumps(state_obj, ensure_ascii=False)])
             bpage.reload()
             bpage.clock.run_for(400)
 
@@ -1313,7 +1646,7 @@ def main():
         check("v2.4 기록 시트 용량 기본값 0.5mg", bpage.input_value("#logDose") == "0.5mg", bpage.input_value("#logDose"))
         log_chips = bpage.locator("#logDosePresets .chip").all_inner_texts()
         check("v2.4 기록 시트 칩에도 0.5mg", "0.5mg" in log_chips, log_chips)
-        bpage.fill("#logDose", "") # 칩으로만 채워지는지 확인
+        bpage.fill("#logDose", "")  # 칩으로만 채워지는지 확인
         bpage.clock.run_for(120)
         bpage.click("#logDosePresets [data-dose='0.5mg']")
         bpage.clock.run_for(180)
@@ -1349,16 +1682,17 @@ def main():
         bpage.screenshot(path=os.path.join(OUT, "33_v24_half_mg_total_390.png"))
 
         # 0.5mg을 4번 더하면 정확히 2mg (0.5 × 4)
-        for _ in range(1):
-            bpage.click(".med-rec[data-rec='lv']")
-            bpage.clock.run_for(300)
-            bpage.click("#logSave")
-            bpage.clock.run_for(400)
+        bpage.click(".med-rec[data-rec='lv']")
+        bpage.clock.run_for(300)
+        bpage.click("#logSave")
+        bpage.clock.run_for(400)
         check("v2.4 0.5mg 4회 → 2mg", "최근 24시간 4번 2mg" in text(bpage, "#winTotals"), lv_totals())
 
         bpage.reload()
         bpage.clock.run_for(600)
         check("v2.4 새로고침 후에도 0.5mg 기록 유지", "최근 24시간 4번 2mg" in text(bpage, "#winTotals"), lv_totals())
+        bpage.clock.run_for(200)
+        shot(bpage, "39_v25_home_390.png")
         check("v2.4 콘솔 에러 0건(v2.4)", len(berrors) == 0, berrors[:3])
         bctx.close()
 

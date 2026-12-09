@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v6 · v2.4 최근 24시간 상단 합계·같은 약 합산·0.5mg)
+/* 약쏘옥 · 오프라인 캐시 (v7 · v2.5 나·아내 전환 · 남은 약 카드 삭제)
  *  - HTML·코드: 네트워크 우선 → 오프라인일때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v6';
-const VERSION = '6';
+const CACHE = 'yak-ssook-v7';
+const VERSION = '7';
 const ASSETS = [
   './',
   './index.html',
