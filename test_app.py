@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.6 · 자동 검증 (지운 약의 복용 기록도 수정·삭제 · 나·아내 전환 · 24시간 합계 · 첫 복용 기록)
+"""약쏘옥 v2.7 · 자동 검증 (정기 복용·어쩌다 약 아침·점심·저녁 · 지운 약 기록 · 나·아내 전환 · 24시간 합계)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v8·쿼리 v8·푸터 v2.6
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v9·쿼리 v9·푸터 v2.7
+  · v2.7 히어로 카드 「정기 복용 | 어쩌다 먹는 약」: 정기 복용 약이 없으면 어쩌다 탭 자동 선택,
+    약 칩(마지막에 본 약 기억)·아침·점심·저녁 칸(빈 칸 원터치 기록·찬 칸은 기록 시트),
+    시각 기준 칸 배정(아침 04:00~11:29·점심 11:30~16:59·저녁 17:00~03:59), 같은 칸 2회 표시,
+    오늘 먹은 약·최근 24시간 합계 반영, 정기 탭의 「＋ 정기 복용 약 추가」 안내
   · v2.6 「내 약」에서 지운 약의 복용 기록: 오늘 먹은 약·최근 24시간·하루 상세에서 눌러
     복용 기록 시트가 열리고(토스트로 막지 않음) 이름·용량·시각 그대로 보임, 시각·메모 수정 저장,
     「이 기록 지우기」·되돌리기, 새로고침 후에도 삭제 유지
@@ -125,6 +129,11 @@ def seed_doc(page, me, wife=None, active="me"):
     page.evaluate("([k, v]) => localStorage.setItem(k, v)", [ACTIVE_KEY, active])
 
 
+def mode_of(pg):
+    """히어로 카드가 지금 어느 탭인지 (daily/prn)"""
+    return "prn" if pg.get_attribute("#modePrn", "aria-pressed") == "true" else "daily"
+
+
 def minutes_between(later, earlier):
     """'HH:MM' 두 시각의 차이(분)"""
     lh, lm = map(int, later.split(":"))
@@ -181,12 +190,13 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v8", any(str(k).endswith("v8") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v8", "app.js?v=8" in page.content() and "styles.css?v=8" in page.content())
-        check("푸터 v2.6", "v2.6" in text(page, ".foot-ver") and "나·아내" in text(page, ".foot-ver"),
+        check("서비스워커 캐시 v9", any(str(k).endswith("v9") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v9", "app.js?v=9" in page.content() and "styles.css?v=9" in page.content())
+        check("푸터 v2.7", "v2.7" in text(page, ".foot-ver") and "어쩌다" in text(page, ".foot-ver"),
               text(page, ".foot-ver"))
         check("구버전 v2.4 캐시 남지 않음", not any(str(k).endswith("v6") for k in sw_cache), sw_cache)
         check("구버전 v2.5 캐시 남지 않음", not any(str(k).endswith("v7") for k in sw_cache), sw_cache)
+        check("구버전 v2.6 캐시 남지 않음", not any(str(k).endswith("v8") for k in sw_cache), sw_cache)
 
         # ── 첫 화면 (나) ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -1050,9 +1060,13 @@ def main():
         ppage.click("#medSave")
         ppage.clock.run_for(450)
         w = wife_store(ppage)
-        check("v2.5 원터치 약을 어쩌다로 바꾸면 원터치 자리 비움",
-              w["dailyMedId"] is None and ptext("#doseStatus") == "등록된 매일 약이 없어요",
-              (w["dailyMedId"], ptext("#doseStatus")))
+        check("v2.5 원터치 약을 어쩌다로 바꾸면 원터치 자리 비워짐",
+              w["dailyMedId"] is None and mode_of(ppage) == "prn",
+              (w["dailyMedId"], mode_of(ppage)))
+        check("v2.7 정기 복용 약이 없으면 어쩌다 탭이 저절로 열린다",
+              ppage.get_attribute("#modePrn", "aria-pressed") == "true" and ppage.locator("#heroPrn").is_visible()
+              and ppage.locator("#heroDaily").is_hidden() and "갑상선약" in ptext("#prnMedChips"),
+              (ppage.get_attribute("#modePrn", "aria-pressed"), ptext("#prnMedChips").replace("\n", " | ")))
         check("v2.5 바꾸면 하루 기록은 다른 약 기록으로 옮겨짐",
               len(w["logs"].get(hy, [])) == 1 and w["doses"] == {}, (w["logs"].get(hy), w["doses"]))
         check("v2.5 옮긴 기록은 오늘 목록·달력에 보임", "갑상선약" in ptext("#todayLogList")
@@ -1062,7 +1076,7 @@ def main():
         ppage.clock.run_for(550)
         w = wife_store(ppage)
         check("v2.5 새로고침해도 원터치 자리 비어 있음", w["dailyMedId"] is None
-              and ptext("#doseStatus") == "등록된 매일 약이 없어요", (w["dailyMedId"], ptext("#doseStatus")))
+              and mode_of(ppage) == "prn", (w["dailyMedId"], mode_of(ppage)))
         check("v2.5 새로고침해도 옮긴 기록 유지", "갑상선약" in ptext("#todayLogList"),
               ptext("#todayLogList").replace("\n", " | "))
         ppage.screenshot(path=os.path.join(OUT, "40_v25_wife_hero_moved_390.png"))
@@ -1956,6 +1970,257 @@ def main():
         shot(bpage, "39_v25_home_390.png")
         check("v2.4 콘솔 에러 0건(v2.4)", len(berrors) == 0, berrors[:3])
         bctx.close()
+
+        # ── v2.7 정기 복용 · 어쩌다 먹는 약 아침·점심·저녁 (시계 고정: 2026-12-10 16:33 KST) ──
+        yctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        ypage = yctx.new_page()
+        ypage.set_default_timeout(8000)
+        yerrors = []
+        ypage.on("console", lambda m: yerrors.append("console: " + m.text) if m.type == "error" else None)
+        ypage.on("pageerror", lambda e: yerrors.append("pageerror: " + str(e)))
+        ypage.clock.install(time=datetime.datetime(2026, 12, 10, 16, 33, 0, tzinfo=KST))
+        ypage.goto(base)
+        ypage.clock.run_for(500)
+
+        def ytext(sel):
+            return ypage.locator(sel).inner_text().strip()
+
+        def yrec(rid, d, at, qty, name="타이레놀 500mg", dose="500mg", unit="알"):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose,
+                    "qty": qty, "unit": unit, "memo": "", "cut": 0}
+
+        y_seed_me = {
+            "v": 3, "stock": None, "cap": 90,
+            "doses": {"2026-12-10": {"at": "08:00", "cut": 0, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-10",
+            "meds": {"hair": dict(HAIR_SEED)},
+            "logs": {}, "dailyMedId": "hair",
+        }
+        # 아내 — 정기 복용 없이 아플 때 먹는 약만 (스크린샷 IMG_0108과 같은 상태)
+        y_seed_wife = {
+            "v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+            "meds": {
+                "s1": {"id": "s1", "name": "소화기약", "kind": "occasional", "dose": "", "qty": 1,
+                       "unit": "알", "memo": "", "createdAt": "2026-12-10", "trackDose": False},
+                "t1": {"id": "t1", "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                       "unit": "알", "memo": "", "createdAt": "2026-12-10", "maxDayMg": 4000, "minGapH": 4,
+                       "trackDose": True},
+            },
+            "logs": {
+                "s1": [yrec("s1a", "2026-12-10", "16:28", 1, "소화기약", "")],
+                "t1": [yrec("a1", "2026-12-10", "04:37", 1), yrec("a2", "2026-12-10", "14:59", 1)],
+            },
+            "dailyMedId": None,
+        }
+        seed_doc(ypage, y_seed_me, y_seed_wife, active="wife")
+        ypage.reload()
+        ypage.clock.run_for(600)
+
+        # ── 히어로 탭 ─────────────────────
+        check("v2.7 히어로에 정기 복용·어쩌다 탭",
+              ypage.locator("#heroMode .seg-btn").all_inner_texts() == ["정기 복용", "어쩌다 먹는 약"],
+              ypage.locator("#heroMode .seg-btn").all_inner_texts())
+        check("v2.7 정기 복용 없으면 어쩌다 탭 자동 선택",
+              ypage.get_attribute("#modePrn", "aria-pressed") == "true"
+              and ypage.get_attribute("#modeDaily", "aria-pressed") == "false",
+              (ypage.get_attribute("#modeDaily", "aria-pressed"), ypage.get_attribute("#modePrn", "aria-pressed")))
+        check("v2.7 어쩌다 카드만 보임", ypage.locator("#heroPrn").is_visible() and ypage.locator("#heroDaily").is_hidden())
+        check("v2.7 어쩌다 카드에 대상 표시", ytext("#prnWho") == "아내", ytext("#prnWho"))
+        check("v2.7 어쩌다 카드에 오늘 날짜", "월" in ytext("#prnTodayLabel"), ytext("#prnTodayLabel"))
+        check("v2.7 어쩌다 약 칩 목록", ypage.locator("#prnMedChips .chip").all_inner_texts()
+              == ["소화기약", "타이레놀 500mg", "＋ 약 추가"],
+              ypage.locator("#prnMedChips .chip").all_inner_texts())
+        check("v2.7 첫 어쩌다 약이 기본 선택", "on" in (ypage.get_attribute("#prnMedChips [data-prn-med='s1']", "class") or ""),
+              ypage.get_attribute("#prnMedChips [data-prn-med='s1']", "class"))
+        check("v2.7 아침·점심·저녁 칸 3개", ypage.locator("#slotRow .slot").count() == 3,
+              ypage.locator("#slotRow .slot").all_inner_texts())
+        check("v2.7 칸 이름 아침·점심·저녁",
+              ypage.locator("#slotRow .slot-name").all_inner_texts() == ["아침", "점심", "저녁"],
+              ypage.locator("#slotRow .slot-name").all_inner_texts())
+        check("v2.7 16:28 기록은 점심 칸에 복용 완료",
+              "is-done" in (ypage.get_attribute("#slotRow [data-slot='lunch']", "class") or "")
+              and "오후 4:28" in ytext("#slotRow [data-slot='lunch']")
+              and "is-done" not in (ypage.get_attribute("#slotRow [data-slot='morning']", "class") or ""),
+              (ypage.get_attribute("#slotRow [data-slot='lunch']", "class"), ytext("#slotRow [data-slot='lunch']")))
+        check("v2.7 빈 칸은 「누르면 기록」", "누르면 기록" in ytext("#slotRow [data-slot='morning']")
+              and "누르면 기록" in ytext("#slotRow [data-slot='dinner']"), ytext("#slotRow").replace("\n", " | "))
+        check("v2.7 복용 완료 칸에 초록 체크 아이콘",
+              ypage.locator("#slotRow [data-slot='lunch'] .slot-mark svg").count() == 1
+              and ypage.locator("#slotRow [data-slot='morning'] .slot-mark svg").count() == 0)
+        check("v2.7 칸 현황 요약", ytext("#prnStatus") == "1번 챙겼어요", ytext("#prnStatus"))
+        check("v2.7 어쩌다 카드 부제(용량·오늘 횟수)", ytext("#prnMeta") == "용량 미입력 · 1알 · 오늘 1회", ytext("#prnMeta"))
+        shot(ypage, "45_v27_wife_prn_390.png")
+
+        # ── 정기 복용 탭: 약이 없다는 안내 + 추가 ───────
+        ypage.click("#modeDaily")
+        ypage.clock.run_for(300)
+        check("v2.7 정기 탭으로 전환", mode_of(ypage) == "daily" and ypage.locator("#heroDaily").is_visible()
+              and ypage.locator("#heroPrn").is_hidden())
+        check("v2.7 정기 약 없음 안내", ytext("#doseStatus") == "등록된 매일 약이 없어요", ytext("#doseStatus"))
+        check("v2.7 정기 복용 약 추가 버튼", ytext("#heroAddBtn").replace("\n", " ").endswith("정기 복용 약 추가")
+              and ypage.locator("#heroAddBtn").is_visible() and ypage.locator("#takeBtn").is_hidden(),
+              ytext("#heroAddBtn").replace("\n", " "))
+        check("v2.7 정기 탭 안내 문구", "정기 복용 약" in ytext("#doseHint"), ytext("#doseHint"))
+        shot(ypage, "46_v27_daily_tab_empty_390.png")
+        ypage.click("#modePrn")
+        ypage.clock.run_for(300)
+        check("v2.7 어쩌다 탭으로 복귀", mode_of(ypage) == "prn" and ypage.locator("#heroPrn").is_visible())
+
+        # ── 약 고르기: 타이레놀(아침·점심 복용) ───────
+        ypage.click("#prnMedChips [data-prn-med='t1']")
+        ypage.clock.run_for(300)
+        check("v2.7 고른 약 칩만 선택 표시",
+              "on" in (ypage.get_attribute("#prnMedChips [data-prn-med='t1']", "class") or "")
+              and "on" not in (ypage.get_attribute("#prnMedChips [data-prn-med='s1']", "class") or ""))
+        check("v2.7 타이레놀 아침 04:37 복용 완료", "오전 4:37" in ytext("#slotRow [data-slot='morning']"),
+              ytext("#slotRow [data-slot='morning']").replace("\n", " | "))
+        check("v2.7 타이레놀 점심 14:59 복용 완료", "오후 2:59" in ytext("#slotRow [data-slot='lunch']"),
+              ytext("#slotRow [data-slot='lunch']").replace("\n", " | "))
+        check("v2.7 타이레놀 저녁은 아직", "누르면 기록" in ytext("#slotRow [data-slot='dinner']"),
+              ytext("#slotRow [data-slot='dinner']").replace("\n", " | "))
+        check("v2.7 두 칸 챙김 요약", ytext("#prnStatus") == "2번 챙겼어요", ytext("#prnStatus"))
+        check("v2.7 부제에 오늘 2회", ytext("#prnMeta") == "500mg · 1알 · 오늘 2회", ytext("#prnMeta"))
+        shot(ypage, "47_v27_wife_tylenol_slots_390.png")
+
+        # ── 원터치: 저녁 칸 누르면 지금 시각으로 기록 ────
+        ypage.click("#slotRow [data-slot='dinner']")
+        ypage.clock.run_for(400)
+        t1logs = wife_store(ypage)["logs"].get("t1", [])
+        check("v2.7 저녁 칸 누르면 기록 1건 추가", len(t1logs) == 3, t1logs)
+        check("v2.7 누른 칸이 함께 저장", t1logs[-1].get("slot") == "dinner", t1logs[-1])
+        check("v2.7 지금 시각(오후 4:33)으로 기록", t1logs[-1].get("at") == "16:33" and t1logs[-1].get("d") == "2026-12-10",
+              (t1logs[-1].get("d"), t1logs[-1].get("at")))
+        check("v2.7 기록한 칸이 복용 완료로", "is-done" in (ypage.get_attribute("#slotRow [data-slot='dinner']", "class") or "")
+              and "오후 4:33" in ytext("#slotRow [data-slot='dinner']"),
+              ytext("#slotRow [data-slot='dinner']").replace("\n", " | "))
+        check("v2.7 세 칸 모두 챙김", ytext("#prnStatus") == "오늘 세 번 다 챙겼어요", ytext("#prnStatus"))
+        check("v2.7 다 챙기면 카드도 초록", ypage.evaluate("document.getElementById('doseCard').classList.contains('is-done')"))
+        check("v2.7 오늘 먹은 약에 바로 반영", "오늘 4번" in ytext("#todaySum"), ytext("#todaySum"))
+        check("v2.7 기록 토스트에 칸 이름·약", "저녁" in ytext("#toast") and "타이레놀 500mg" in ytext("#toast"), ytext("#toast"))
+
+        # 되돌리기
+        ypage.click("#toastAction")
+        ypage.clock.run_for(400)
+        check("v2.7 되돌리기로 칸 기록 취소", len(wife_store(ypage)["logs"].get("t1", [])) == 2
+              and "누르면 기록" in ytext("#slotRow [data-slot='dinner']"),
+              wife_store(ypage)["logs"].get("t1", []))
+        check("v2.7 되돌리면 요약도 두 칸으로", ytext("#prnStatus") == "2번 챙겼어요", ytext("#prnStatus"))
+
+        # 다시 저녁을 채워 세 칸 완료 화면을 남긴다
+        ypage.click("#slotRow [data-slot='dinner']")
+        ypage.clock.run_for(400)
+        check("v2.7 다시 누르면 다시 기록", len(wife_store(ypage)["logs"].get("t1", [])) == 3
+              and "오후 4:33" in ytext("#slotRow [data-slot='dinner']"),
+              (wife_store(ypage)["logs"].get("t1", []), ytext("#slotRow [data-slot='dinner']")))
+        shot(ypage, "48_v27_wife_prn_all_390.png")
+
+        # ── 차 있는 칸을 누르면 그 기록을 고치거나 지운다 ──
+        ypage.click("#slotRow [data-slot='lunch']")
+        ypage.clock.run_for(400)
+        check("v2.7 차 있는 칸을 누르면 기록 시트", ypage.locator("#logWrap").is_visible())
+        check("v2.7 시트에 그 약·그 시각", ytext("#logMedName") == "타이레놀 500mg"
+              and ypage.input_value("#logTime") == "14:59" and ypage.input_value("#logDate") == "2026-12-10",
+              (ytext("#logMedName"), ypage.input_value("#logTime"), ypage.input_value("#logDate")))
+        ypage.fill("#logTime", "11:45")
+        ypage.clock.run_for(150)
+        ypage.click("#logSave")
+        ypage.clock.run_for(420)
+        if ypage.locator("#confirmWrap").is_visible():
+            ypage.click("#confirmOk")
+            ypage.clock.run_for(400)
+        t1logs = wife_store(ypage)["logs"].get("t1", [])
+        check("v2.7 시각을 고치면 칸 표시도 바뀜", any(r["id"] == "a2" and r["at"] == "11:45" for r in t1logs)
+              and "오전 11:45" in ytext("#slotRow [data-slot='lunch']"),
+              (t1logs, ytext("#slotRow [data-slot='lunch']").replace("\n", " | ")))
+
+        # 지우면 칸이 다시 빈다
+        ypage.click("#slotRow [data-slot='lunch']")
+        ypage.clock.run_for(350)
+        ypage.click("#logDelete")
+        ypage.clock.run_for(450)
+        check("v2.7 칸에서 연 기록 지우기", len(wife_store(ypage)["logs"].get("t1", [])) == 2
+              and "누르면 기록" in ytext("#slotRow [data-slot='lunch']"),
+              (wife_store(ypage)["logs"].get("t1", []), ytext("#slotRow [data-slot='lunch']")))
+        check("v2.7 지우면 요약도 두 칸으로", ytext("#prnStatus") == "2번 챙겼어요", ytext("#prnStatus"))
+        ypage.click("#toastAction")
+        ypage.clock.run_for(400)
+        check("v2.7 되돌리기로 기록 복원", len(wife_store(ypage)["logs"].get("t1", [])) == 3
+              and "오전 11:45" in ytext("#slotRow [data-slot='lunch']"),
+              (wife_store(ypage)["logs"].get("t1", []), ytext("#slotRow [data-slot='lunch']")))
+
+        # ── 같은 칸에 두 번(추가 복용)도 합계에 정확히 ────
+        ypage.click(".med-rec[data-rec='t1']")
+        ypage.clock.run_for(350)
+        ypage.fill("#logTime", "15:50")
+        ypage.clock.run_for(150)
+        ypage.click("#logSave")
+        ypage.clock.run_for(420)
+        if ypage.locator("#confirmWrap").is_visible():
+            ypage.click("#confirmOk")
+            ypage.clock.run_for(400)
+        check("v2.7 같은 칸 두 번이면 2회로 표시",
+              "2회" in ytext("#slotRow [data-slot='lunch']") and "오후 3:50" in ytext("#slotRow [data-slot='lunch']"),
+              ytext("#slotRow [data-slot='lunch']").replace("\n", " | "))
+        check("v2.7 오늘 먹은 약 합계에 모두 반영(소화기약 1 + 타이레놀 4)", "오늘 5번" in ytext("#todaySum"), ytext("#todaySum"))
+        check("v2.7 최근 24시간 합계에도 반영", "타이레놀 500mg · 최근 24시간 4번 2,000mg" in ytext("#winTotals"),
+              ytext("#winTotals").replace("\n", " | "))
+        check("v2.7 내 약에도 최근 24시간 4번", "최근 24시간 4번 2,000mg" in ytext("#medList"),
+              ytext("#medList").replace("\n", " | "))
+        shot(ypage, "49_v27_wife_slot_twice_390.png")
+
+        # ── 사람을 바꿔도 각자 탭을 기억한다 ──────
+        ypage.click("#whoMe")
+        ypage.clock.run_for(400)
+        check("v2.7 「나」는 정기 복용 탭", mode_of(ypage) == "daily" and ypage.locator("#heroDaily").is_visible()
+              and ypage.locator("#heroPrn").is_hidden(), mode_of(ypage))
+        check("v2.7 「나」 원터치 그대로", ytext("#doseStatus") == "오늘 몫 챙겼어요", ytext("#doseStatus"))
+        shot(ypage, "50_v27_me_daily_390.png")
+        ypage.click("#whoWife")
+        ypage.clock.run_for(400)
+        check("v2.7 아내로 돌아오면 어쩌다 탭 그대로", mode_of(ypage) == "prn"
+              and ypage.locator("#heroPrn").is_visible(), mode_of(ypage))
+
+        # 새로고침해도 정기 약이 없으면 어쩌다 탭이 기본
+        ypage.reload()
+        ypage.clock.run_for(700)
+        check("v2.7 새로고침 후에도 어쩌다 탭 기본·보던 약 그대로", mode_of(ypage) == "prn"
+              and "2회 · 오후 3:50" in ytext("#slotRow [data-slot='lunch']")
+              and "on" in (ypage.get_attribute("#prnMedChips [data-prn-med='t1']", "class") or ""),
+              (mode_of(ypage), ytext("#slotRow").replace("\n", " | ")))
+        check("v2.7 새로고침 후 기록 유지", len(wife_store(ypage)["logs"].get("t1", [])) == 4,
+              wife_store(ypage)["logs"].get("t1", []))
+
+        # ── 약이 하나도 없을 때 ──────────────
+        empty = {"v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+                 "meds": {}, "logs": {}, "dailyMedId": None}
+        seed_doc(ypage, y_seed_me, empty, active="wife")
+        ypage.reload()
+        ypage.clock.run_for(600)
+        check("v2.7 약이 없으면 정기 탭이 기본", mode_of(ypage) == "daily"
+              and ytext("#doseStatus") == "등록된 매일 약이 없어요", (mode_of(ypage), ytext("#doseStatus")))
+        ypage.click("#modePrn")
+        ypage.clock.run_for(300)
+        check("v2.7 어쩌다 약이 없으면 안내", ytext("#prnStatus") == "어쩌다 먹는 약이 없어요", ytext("#prnStatus"))
+        check("v2.7 약이 없으면 추가 칩만", ypage.locator("#prnMedChips .chip").all_inner_texts() == ["＋ 약 추가"],
+              ypage.locator("#prnMedChips .chip").all_inner_texts())
+        ypage.click("#slotRow [data-slot='morning']")
+        ypage.clock.run_for(400)
+        check("v2.7 빈 칸을 누르면 약 추가 시트", ypage.locator("#medWrap").is_visible()
+              and "on" in (ypage.get_attribute("#medKind .seg-btn[data-kind='occasional']", "class") or ""),
+              ypage.get_attribute("#medKind .seg-btn[data-kind='occasional']", "class"))
+        check("v2.7 새 약은 첫 복용 기록 기본 꺼짐", ypage.get_attribute("#medFirst", "aria-checked") == "false",
+              ypage.get_attribute("#medFirst", "aria-checked"))
+        ypage.click("#medClose")
+        ypage.clock.run_for(300)
+
+        check("콘솔 에러 0건(v2.7 어쩌다 약)", len(yerrors) == 0, yerrors[:3])
+        yctx.close()
 
         browser.close()
 

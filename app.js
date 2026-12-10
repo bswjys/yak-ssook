@@ -1,4 +1,4 @@
-/* 약쏘옥 v2.5 · 나 · 아내 약 복용 기록
+/* 약쏘옥 v2.7 · 나 · 아내 약 복용 기록
  * - 모든 기록은 이 브라우저의 localStorage에만 저장한다. 외부 전송 없음.
  * - v2.5: 「나」·「아내」 프로필을 나눠 각자 meds·logs·dailyMedId 를 따로 가진다.
  *   「나」는 기존 키 yak-ssook.v1 그대로(이미 저장된 기록을 옮기지 않고 그대로 읽는다),
@@ -13,6 +13,9 @@
  * - v2.3: 「약 추가」 시트에 「첫 복용도 바로 기록」 토글을 두어, 새 약을 담으면서 먹은 시각까지
  *   한 번에 남긴다(어쩌다 약 프리셋은 기본 켜짐). 저장 시 약과 복용 기록 1건이 함께 저장되고,
  *   매일 먹는 약은 남은 약이 1회 수량만큼 줄어들며 「용량 확인」 약은 최근 24시간 카드에 바로 올라간다.
+ * - v2.7: 맨 위 히어로 카드에 「정기 복용 | 어쩌다 먹는 약」 탭을 두었다. 정기 복용 약이 없고
+ *   어쩌다 약만 있으면(예: 아내) 어쩌다 탭이 저절로 열려, 고른 약의 아침·점심·저녁 칸을
+ *   한 번씩 눌러 챙긴다(칸을 누르면 지금 시각으로 기록, 다시 누르면 그 기록을 고치거나 지운다).
  * - v2.4: 「최근 24시간」 카드의 요약줄 바로 아래에 합계 바를 두어 24시간 총량을 먼저 보여 주고,
  *   이름이 같은 약은 medId가 달라도 한 묶음으로 합산한다. 1회 용량 빠른 칩에 0.5mg을 더하고
  *   소수점 용량(0.5mg·1.5mg)이 반올림으로 깨지지 않게 계산·표시를 손봤다.
@@ -31,6 +34,18 @@
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   const TIME_RE = /^\d{2}:\d{2}$/;
+
+  /* v2.7 · 어쩌다 먹는 약의 아침·점심·저녁 칸 경계
+   * 아침 04:00~11:29 · 점심 11:30~16:59 · 저녁 17:00~03:59 (자정 넘김 포함)
+   */
+  const SLOTS = [
+    { key: 'morning', label: '아침', from: 4 * 60, to: 11 * 60 + 29 },
+    { key: 'lunch', label: '점심', from: 11 * 60 + 30, to: 16 * 60 + 59 },
+    { key: 'dinner', label: '저녁', from: 17 * 60, to: 3 * 60 + 59 }
+  ];
+  const SLOT_KEYS = SLOTS.map((s) => s.key);
+  const SLOT_LABEL = { morning: '아침', lunch: '점심', dinner: '저녁' };
+  const isSlot = (v) => SLOT_KEYS.indexOf(v) !== -1;
 
   const PRESETS = [
     { key: 'tylenol500', name: '타이레놀 500mg', dose: '500mg', qty: 1, unit: '알', kind: 'occasional', maxDayMg: 4000, minGapH: 4, memo: '두통·발열', trackDose: true },
@@ -59,6 +74,18 @@
     doneTime: $('doneTime'),
     undoToday: $('undoToday'),
     heroAddBtn: $('heroAddBtn'),
+    heroMode: $('heroMode'),
+    modeDaily: $('modeDaily'),
+    modePrn: $('modePrn'),
+    heroDaily: $('heroDaily'),
+    heroPrn: $('heroPrn'),
+    prnWho: $('prnWho'),
+    prnTodayLabel: $('prnTodayLabel'),
+    prnStatus: $('prnStatus'),
+    prnMeta: $('prnMeta'),
+    prnMedChips: $('prnMedChips'),
+    prnHint: $('prnHint'),
+    slotRow: $('slotRow'),
     doseWho: $('doseWho'),
     whoMe: $('whoMe'),
     whoWife: $('whoWife'),
@@ -410,7 +437,7 @@
 
   function normalizeLog(raw) {
     if (!raw || typeof raw !== 'object' || !DATE_RE.test(raw.d || '')) return null;
-    return {
+    const log = {
       id: str(raw.id, 32) || `l${Math.random().toString(36).slice(2, 8)}`,
       d: raw.d,
       name: str(raw.name, 30),
@@ -421,6 +448,9 @@
       memo: str(raw.memo, 40),
       cut: finite(raw.cut) ? clamp(Math.round(raw.cut), 0, MAX_STOCK) : 0
     };
+    /* v2.7 · 아침·점심·저녁 칸에서 누른 기록은 그 칸을 함께 저장한다(시각과 다를 수 있음) */
+    if (isSlot(raw.slot)) log.slot = raw.slot;
+    return log;
   }
 
   function normalizeProfile(raw, opts = {}) {
@@ -777,6 +807,7 @@
       memo: data.memo || '',
       cut: 0
     };
+    if (isSlot(data.slot)) rec.slot = data.slot;
     const stock = getStock(med);
     if (typeof stock === 'number') {
       const pills = pillsFor(rec.qty);
@@ -932,48 +963,305 @@
     dayKey = todayISO();
     try { localStorage.setItem(ACTIVE_KEY, active); } catch (_) { /* ignore */ }
     renderAll();
-    showToast(active === 'wife' ? '아내 약으로 바꿨어요' : '내 약으로 바꽨어요');
+    showToast(active === 'wife' ? '아내 약으로 바꿨어요' : '내 약으로 바꿨어요');
+  }
+
+  /* ── v2.7 · 히어로 카드 모드(정기 복용 | 어쩌다 먹는 약) ─────────
+   * 기본값은 지금 고른 사람의 약을 보고 정한다.
+   *   - 정기 복용(daily) 약이 있으면 「정기 복용」
+   *   - 정기 복용 약이 없고 어쩌다 약만 있으면 「어쩌다 먹는 약」
+   *   - 둘 다 없으면 「정기 복용」(약을 담는 안내를 보여 준다)
+   * 사용자가 탭을 눌러 고른 모드는 그 사람을 보는 동안 기억해 둔다(폰에는 남기지 않음).
+   */
+  const modePref = { me: null, wife: null };
+  const prnPref = { me: null, wife: null };
+  const PRN_KEY = 'yak-ssook.prn';
+
+  /* 마지막에 보던 어쩌다 약만 폰에 기억해 둔다(새로고침해도 같은 약으로 열린다) */
+  function readPrnPref() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PRN_KEY) || 'null');
+      if (raw && typeof raw === 'object') {
+        prnPref.me = typeof raw.me === 'string' ? raw.me : null;
+        prnPref.wife = typeof raw.wife === 'string' ? raw.wife : null;
+      }
+    } catch (_) { /* ignore */ }
+  }
+
+  function savePrnPref() {
+    try { localStorage.setItem(PRN_KEY, JSON.stringify({ me: prnPref.me, wife: prnPref.wife })); } catch (_) { /* ignore */ }
+  }
+
+  const prnIds = () => Object.keys(state.meds).filter((id) => state.meds[id] && state.meds[id].kind === 'occasional');
+  const dailyIds = () => Object.keys(state.meds).filter((id) => state.meds[id] && state.meds[id].kind === 'daily');
+
+  function autoHeroMode() {
+    if (dailyIds().length) return 'daily';
+    if (prnIds().length) return 'prn';
+    return 'daily';
+  }
+
+  function heroMode() {
+    const want = modePref[active];
+    return want === 'daily' || want === 'prn' ? want : autoHeroMode();
+  }
+
+  function setHeroMode(mode) {
+    if (mode !== 'daily' && mode !== 'prn') return;
+    modePref[active] = mode;
+    renderHero();
+  }
+
+  function prnId() {
+    const ids = prnIds();
+    if (!ids.length) return null;
+    const want = prnPref[active];
+    if (want && ids.indexOf(want) !== -1) return want;
+    prnPref[active] = ids[0];
+    return ids[0];
+  }
+
+  function setPrn(id) {
+    if (!id || !state.meds[id] || state.meds[id].kind !== 'occasional') return;
+    if (id === prnId()) return;
+    prnPref[active] = id;
+    savePrnPref();
+    renderHero();
+  }
+
+  const slotMin = (at) => {
+    if (!TIME_RE.test(String(at || ''))) return null;
+    const [h, mi] = String(at).split(':').map(Number);
+    return h * 60 + mi;
+  };
+
+  /* 기록이 어느 칸인지 — 칸을 눌러 남긴 기록은 그 칸, 아니면 먹은 시각으로 */
+  function slotOfRec(rec) {
+    if (rec && isSlot(rec.slot)) return rec.slot;
+    const min = slotMin(rec && rec.at);
+    if (min == null) return null;
+    if (min >= SLOTS[0].from && min <= SLOTS[0].to) return 'morning';
+    if (min >= SLOTS[1].from && min <= SLOTS[1].to) return 'lunch';
+    return 'dinner';
+  }
+
+  /* 그 약·그 날의 기록을 아침·점심·저녁 칸으로 나눈다(같은 칸에 두 번이면 둘 다) */
+  function slotGroups(medId, dateKey) {
+    const out = { morning: [], lunch: [], dinner: [] };
+    (state.logs[medId] || []).forEach((r) => {
+      if (r.d !== dateKey) return;
+      const k = slotOfRec(r);
+      if (k) out[k].push(r);
+    });
+    SLOT_KEYS.forEach((k) => out[k].sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0)));
+    return out;
+  }
+
+  function checkIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '17');
+    svg.setAttribute('height', '17');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M4.5 12.5 9.5 17.5 19.5 7');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function renderPrnChips(selectedId) {
+    const frag = document.createDocumentFragment();
+    prnIds().forEach((id) => {
+      const med = state.meds[id];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (id === selectedId ? ' on' : '');
+      b.dataset.prnMed = id;
+      b.textContent = med.name;
+      b.setAttribute('aria-pressed', id === selectedId ? 'true' : 'false');
+      frag.appendChild(b);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'chip prn-add';
+    add.dataset.prnAdd = '1';
+    add.textContent = '＋ 약 추가';
+    add.setAttribute('aria-label', '어쩌다 먹는 약 추가');
+    frag.appendChild(add);
+    el.prnMedChips.replaceChildren(frag);
+  }
+
+  function renderSlots(med, key) {
+    const groups = med ? slotGroups(med.id, key) : { morning: [], lunch: [], dinner: [] };
+    const frag = document.createDocumentFragment();
+    SLOTS.forEach((slot) => {
+      const recs = groups[slot.key];
+      const last = recs.length ? recs[recs.length - 1] : null;
+      const done = recs.length > 0;
+      const time = last && last.at ? fmtTime(last.at) : '';
+
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'slot' + (done ? ' is-done' : '');
+      b.dataset.slot = slot.key;
+      b.setAttribute('aria-pressed', done ? 'true' : 'false');
+      b.setAttribute('aria-label', done
+        ? `${slot.label} ${recs.length}회${time ? ` ${time}` : ''} 기록됨 · 눌러서 고치기`
+        : `${slot.label} 미복용 · 누르면 지금 시각으로 기록`);
+
+      const mark = document.createElement('span');
+      mark.className = 'slot-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      if (done) mark.appendChild(checkIcon());
+
+      const name = document.createElement('span');
+      name.className = 'slot-name';
+      name.textContent = slot.label;
+
+      const sub = document.createElement('span');
+      sub.className = 'slot-sub';
+      if (done) {
+        const bits = [];
+        if (recs.length > 1) bits.push(`${recs.length}회`);
+        bits.push(time || '기록');
+        sub.textContent = bits.join(' · ');
+      } else {
+        sub.textContent = '누르면 기록';
+      }
+
+      b.appendChild(mark);
+      b.appendChild(name);
+      b.appendChild(sub);
+      frag.appendChild(b);
+    });
+    el.slotRow.replaceChildren(frag);
+    return groups;
   }
 
   function renderHero() {
-    const med = heroMed();
+    const mode = heroMode();
     const key = todayISO();
-    const rec = heroRecord(key);
     el.todayLabel.textContent = fmtDateLong(new Date());
+    el.prnTodayLabel.textContent = fmtDateLong(new Date());
 
-    if (!med) {
-      el.doseCard.classList.remove('is-done');
-      el.doseCard.classList.add('is-none');
-      el.doseAction.hidden = false;
-      el.doseDone.hidden = true;
-      el.takeBtn.hidden = true;
-      el.heroAddBtn.hidden = false;
-      el.doseStatus.textContent = '등록된 매일 약이 없어요';
-      el.doseMeta.textContent = `${WHO[active]} · 약을 담으면 여기서 한 번에 기록해요`;
-      el.doseHint.textContent = '「매일 먹는 약」으로 담으면 원터치 버튼이 생겨요';
+    [[el.modeDaily, 'daily'], [el.modePrn, 'prn']].forEach(([btn, m]) => {
+      if (!btn) return;
+      const on = mode === m;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    el.heroDaily.hidden = mode !== 'daily';
+    el.heroPrn.hidden = mode !== 'prn';
+
+    const med = heroMed();
+    const rec = heroRecord(key);
+    el.doseCard.classList.remove('is-none', 'is-done', 'is-prn');
+
+    if (mode === 'daily') {
+      if (!med) {
+        el.doseCard.classList.add('is-none');
+        el.doseAction.hidden = false;
+        el.doseDone.hidden = true;
+        el.takeBtn.hidden = true;
+        el.heroAddBtn.hidden = false;
+        el.doseStatus.textContent = '등록된 매일 약이 없어요';
+        el.doseMeta.textContent = `${WHO[active]} · 약을 담으면 여기서 한 번에 기록해요`;
+        el.doseHint.textContent = '「정기 복용 약」으로 담으면 원터치 버튼이 생겨요';
+        return;
+      }
+
+      el.takeBtn.hidden = false;
+      el.heroAddBtn.hidden = true;
+      el.takeBtn.querySelector('.take-label').textContent = `오늘 ${med.name} 먹었어요`;
+
+      if (rec) {
+        el.doseCard.classList.add('is-done');
+        el.doseAction.hidden = true;
+        el.doseDone.hidden = false;
+        el.doseStatus.textContent = '오늘 몫 챙겼어요';
+        el.doseMeta.textContent = `${rec.dose || '용량 미입력'} · ${fmtQty(rec.qty, rec.unit)}`;
+        el.doneTime.textContent = rec.at ? `${fmtTime(rec.at)}에 기록했어요` : '오늘 기록했어요';
+      } else {
+        el.doseAction.hidden = false;
+        el.doseDone.hidden = true;
+        el.doseStatus.textContent = '아직 안 먹었어요';
+        el.doseMeta.textContent = `${med.dose || '용량 미입력'} · ${fmtQty(med.qty, med.unit)}`;
+        el.doseHint.textContent = '누르면 오늘 복용이 기록돼요';
+      }
       return;
     }
 
-    el.doseCard.classList.remove('is-none');
-    el.takeBtn.hidden = false;
-    el.heroAddBtn.hidden = true;
-    el.takeBtn.querySelector('.take-label').textContent = `오늘 ${med.name} 먹었어요`;
+    /* ── 어쩌다 먹는 약 ── */
+    el.doseCard.classList.add('is-prn');
+    el.prnWho.textContent = WHO[active];
+    const id = prnId();
+    const prnMed = id ? state.meds[id] : null;
+    renderPrnChips(id);
+    const groups = renderSlots(prnMed, key);
 
-    if (rec) {
-      el.doseCard.classList.add('is-done');
-      el.doseAction.hidden = true;
-      el.doseDone.hidden = false;
-      el.doseStatus.textContent = '오늘 몫 챙겼어요';
-      el.doseMeta.textContent = `${rec.dose || '용량 미입력'} · ${fmtQty(rec.qty, rec.unit)}`;
-      el.doneTime.textContent = rec.at ? `${fmtTime(rec.at)}에 기록했어요` : '오늘 기록했어요';
-    } else {
-      el.doseCard.classList.remove('is-done');
-      el.doseAction.hidden = false;
-      el.doseDone.hidden = true;
-      el.doseStatus.textContent = '아직 안 먹었어요';
-      el.doseMeta.textContent = `${med.dose || '용량 미입력'} · ${fmtQty(med.qty, med.unit)}`;
-      el.doseHint.textContent = '누르면 오늘 복용이 기록돼요';
+    if (!prnMed) {
+      el.prnStatus.textContent = '어쩌다 먹는 약이 없어요';
+      el.prnMeta.textContent = `${WHO[active]} · 아플 때 먹는 약을 담아 두세요`;
+      el.prnHint.textContent = '＋ 약 추가로 아플 때 먹는 약을 담으면 아침·점심·저녁으로 챙겨요';
+      return;
     }
+
+    const doneCount = SLOT_KEYS.filter((k) => groups[k].length).length;
+    const todayCount = SLOT_KEYS.reduce((n, k) => n + groups[k].length, 0);
+    el.prnStatus.textContent = doneCount === 0
+      ? '아직 안 챙겼어요'
+      : (doneCount >= 3 ? '오늘 세 번 다 챙겼어요' : `${doneCount}번 챙겼어요`);
+    el.prnMeta.textContent = `${prnMed.dose || '용량 미입력'} · ${fmtQty(prnMed.qty, prnMed.unit)}${todayCount ? ` · 오늘 ${todayCount}회` : ''}`;
+    el.prnHint.textContent = '칸을 누르면 지금 시각으로 기록해요 · 다시 누르면 시각을 고치거나 지울 수 있어요';
+    if (doneCount >= 3) el.doseCard.classList.add('is-done');
+  }
+
+  /* 어쩌다 약 칸을 눌렀을 때 — 비었으면 지금 시각으로 바로 기록, 차 있으면 그 기록을 연다 */
+  function tapPrnSlot(slotKey) {
+    if (!isSlot(slotKey)) return;
+    const id = prnId();
+    const med = id ? state.meds[id] : null;
+    if (!med) {
+      openMedSheet(null, { kind: 'occasional' });
+      showToast(`${WHO[active]} · 아플 때 먹는 약을 먼저 담아 주세요`);
+      return;
+    }
+    const key = todayISO();
+    const recs = slotGroups(med.id, key)[slotKey];
+    if (recs.length) {
+      const last = recs[recs.length - 1];
+      openLogSheet(med.id, { date: key, logId: last.id });
+      return;
+    }
+    const rec = addLog(med, {
+      d: key,
+      at: nowHM(),
+      dose: med.dose,
+      qty: med.qty,
+      unit: med.unit,
+      memo: '',
+      slot: slotKey
+    });
+    renderAll();
+    /* 지금이 그 칸 시간대가 아니면(아침을 오후에 누른 경우) 시각을 고칠 수 있다고 알려 준다 */
+    const offSlot = slotOfRec({ at: nowHM() }) !== slotKey;
+    showToast(offSlot
+      ? `${SLOT_LABEL[slotKey]} ${med.name} 기록했어요 · 시각은 눌러서 고쳐요`
+      : `${SLOT_LABEL[slotKey]} ${med.name} 기록했어요`, {
+      action: {
+        label: '되돌리기',
+        run: () => {
+          removeLog(med, rec.id);
+          renderAll();
+          showToast('기록을 지웠어요');
+        }
+      }
+    });
   }
 
   function todayStatsLine() {
@@ -2500,6 +2788,26 @@
   el.whoMe.addEventListener('click', () => setWho('me'));
   el.whoWife.addEventListener('click', () => setWho('wife'));
 
+  /* v2.7 · 정기 복용 | 어쩌다 먹는 약 */
+  el.heroMode.addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-btn');
+    if (!b) return;
+    setHeroMode(b.dataset.mode);
+  });
+  el.prnMedChips.addEventListener('click', (e) => {
+    if (e.target.closest('[data-prn-add]')) {
+      openMedSheet(null, { kind: 'occasional' });
+      return;
+    }
+    const chip = e.target.closest('[data-prn-med]');
+    if (chip) setPrn(chip.dataset.prnMed);
+  });
+  el.slotRow.addEventListener('click', (e) => {
+    const slot = e.target.closest('.slot');
+    if (!slot) return;
+    tapPrnSlot(slot.dataset.slot);
+  });
+
   el.calGrid.addEventListener('click', (e) => {
     const btn = e.target.closest('.cal-day');
     if (!btn || btn.disabled) return;
@@ -2773,6 +3081,7 @@
   }, 30000);
 
   /* ── 시작 ───────────────────────── */
+  readPrnPref();
   renderAll();
 
   if ('serviceWorker' in navigator) {

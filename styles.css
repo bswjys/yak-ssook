@@ -1455,3 +1455,78 @@ input, textarea, select { font-size: 16px; }
 /* 기본 약(탈모약)은 매일 먹는 약 자리를 지킨다 — 종류 선택 잠금 */
 .seg.is-locked { opacity: .55; }
 .seg .seg-btn:disabled { cursor: default; }
+
+/* ── v2.7 · 정기 복용 | 어쩌다 먹는 약 ───────────────────────── */
+.hero-seg { margin-bottom: 14px; }
+.hero-seg .seg-btn { min-height: 42px; font-size: 13.5px; }
+
+.prn-chips {
+  margin-top: 0;
+  margin-bottom: 12px;
+  padding: 1px 0 2px;
+}
+.prn-chips .chip.on {
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .40);
+}
+.prn-chips .chip.prn-add {
+  background: #fff;
+  color: var(--blue-dark);
+  box-shadow: inset 0 0 0 1.5px rgba(49, 130, 246, .26);
+}
+
+.slot-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 13px 6px 11px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  transition: transform .12s ease, background .12s ease, box-shadow .12s ease;
+}
+.slot:active { transform: scale(.97); }
+.slot-mark {
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 2px dashed #D3D9DF;
+  color: transparent;
+}
+.slot.is-done {
+  background: linear-gradient(160deg, #EDFBF7 0%, #FFFFFF 88%);
+  box-shadow: inset 0 0 0 1.5px rgba(0, 179, 134, .30);
+}
+.slot.is-done .slot-mark {
+  border: 0;
+  background: var(--mint);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 179, 134, .26);
+}
+.slot-name { font-size: 14px; font-weight: 800; letter-spacing: -.3px; }
+.slot.is-done .slot-name { color: var(--mint-deep); }
+.slot-sub {
+  min-height: 15px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-align: center;
+  line-height: 1.3;
+  letter-spacing: -.1px;
+  font-variant-numeric: tabular-nums;
+}
+.slot.is-done .slot-sub { color: var(--mint-deep); }
+.hero-prn .dose-status { font-size: 20px; letter-spacing: -.6px; }
+.hero-prn .dose-hint { margin-top: 12px; }
+.hero-prn .dose-pill { background: linear-gradient(160deg, #EFF6FF 0%, #DCEBFF 100%); }
+.dose-card.is-prn { background: linear-gradient(168deg, #FFFFFF 0%, #FBFCFF 100%); }
+.dose-card.is-prn.is-done { background: linear-gradient(160deg, #EAFBF5 0%, #FFFFFF 72%); }
+
+@media (max-width: 360px) {
+  .slot { padding: 12px 4px 10px; }
+  .slot-sub { font-size: 10.5px; letter-spacing: -.2px; }
+  .hero-seg .seg-btn { font-size: 12.5px; }
+}

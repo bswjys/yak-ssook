@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=8">
+<link rel="stylesheet" href="./styles.css?v=9">
 </head>
 <body>
 <div class="app" id="app">
@@ -44,42 +44,67 @@
       <button type="button" class="who-btn" id="whoWife" data-who="wife" role="tab" aria-selected="false">아내</button>
     </div>
 
-    <!-- ── 오늘 복용 (매일 먹는 약 원터치) ───────────────────────── -->
+    <!-- ── 오늘 복용 (정기 복용 · 어쩌다 먹는 약) ───────────────────────── -->
     <section class="card dose-card" id="doseCard" aria-label="오늘 복용">
-      <div class="dose-top">
-        <div class="dose-copy">
-          <p class="dose-eyebrow"><span class="who-tag" id="doseWho">나</span> 오늘 · <span id="todayLabel">12월 9일 수요일</span></p>
-          <p class="dose-status" id="doseStatus" aria-live="polite">아직 안 먹었어요</p>
-          <p class="dose-dose" id="doseMeta">1mg · 1알</p>
+      <!-- v2.7 · 정기 복용 | 어쩌다 먹는 약 -->
+      <div class="seg hero-seg" id="heroMode" role="group" aria-label="복용 종류 고르기">
+        <button type="button" class="seg-btn on" id="modeDaily" data-mode="daily" aria-pressed="true">정기 복용</button>
+        <button type="button" class="seg-btn" id="modePrn" data-mode="prn" aria-pressed="false">어쩌다 먹는 약</button>
+      </div>
+
+      <div class="hero-daily" id="heroDaily">
+        <div class="dose-top">
+          <div class="dose-copy">
+            <p class="dose-eyebrow"><span class="who-tag" id="doseWho">나</span> 오늘 · <span id="todayLabel">12월 9일 수요일</span></p>
+            <p class="dose-status" id="doseStatus" aria-live="polite">아직 안 먹었어요</p>
+            <p class="dose-dose" id="doseMeta">1mg · 1알</p>
+          </div>
+          <div class="dose-pill" id="dosePill" aria-hidden="true">
+            <span></span>
+          </div>
         </div>
-        <div class="dose-pill" id="dosePill" aria-hidden="true">
-          <span></span>
+
+        <div class="dose-action" id="doseAction">
+          <button type="button" class="take-btn" id="takeBtn">
+            <span class="take-emoji" aria-hidden="true">💊</span>
+            <span class="take-label">오늘 탈모약 먹었어요</span>
+          </button>
+          <button type="button" class="take-btn add-take" id="heroAddBtn" hidden>
+            <span class="take-emoji" aria-hidden="true">＋</span>
+            <span class="take-label">정기 복용 약 추가</span>
+          </button>
+          <p class="dose-hint" id="doseHint">누르면 오늘 복용이 기록돼요</p>
+        </div>
+
+        <div class="dose-done" id="doseDone" hidden>
+          <div class="done-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 12.5 9.5 17.5 19.5 7"/>
+            </svg>
+          </div>
+          <div class="done-copy">
+            <p class="done-title">오늘 복용 완료</p>
+            <p class="done-time" id="doneTime">오전 3:12에 기록했어요</p>
+          </div>
+          <button type="button" class="link-btn" id="undoToday">오늘 기록 취소</button>
         </div>
       </div>
 
-      <div class="dose-action" id="doseAction">
-        <button type="button" class="take-btn" id="takeBtn">
-          <span class="take-emoji" aria-hidden="true">💊</span>
-          <span class="take-label">오늘 탈모약 먹었어요</span>
-        </button>
-        <button type="button" class="take-btn add-take" id="heroAddBtn" hidden>
-          <span class="take-emoji" aria-hidden="true">＋</span>
-          <span class="take-label">매일 먹는 약 추가</span>
-        </button>
-        <p class="dose-hint" id="doseHint">누르면 오늘 복용이 기록돼요</p>
-      </div>
-
-      <div class="dose-done" id="doseDone" hidden>
-        <div class="done-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4.5 12.5 9.5 17.5 19.5 7"/>
-          </svg>
+      <!-- v2.7 · 어쩌다 먹는 약 — 아침 · 점심 · 저녁 -->
+      <div class="hero-prn" id="heroPrn" hidden>
+        <div class="dose-top">
+          <div class="dose-copy">
+            <p class="dose-eyebrow"><span class="who-tag" id="prnWho">나</span> 오늘 · <span id="prnTodayLabel">12월 9일 수요일</span></p>
+            <p class="dose-status" id="prnStatus" aria-live="polite">아침·점심·저녁 챙기기</p>
+            <p class="dose-dose" id="prnMeta">용량 미입력 · 1알</p>
+          </div>
+          <div class="dose-pill prn-pill" aria-hidden="true">
+            <span></span>
+          </div>
         </div>
-        <div class="done-copy">
-          <p class="done-title">오늘 복용 완료</p>
-          <p class="done-time" id="doneTime">오전 3:12에 기록했어요</p>
-        </div>
-        <button type="button" class="link-btn" id="undoToday">오늘 기록 취소</button>
+        <div class="chip-row prn-chips" id="prnMedChips" role="group" aria-label="어쩌다 먹는 약 고르기"></div>
+        <div class="slot-row" id="slotRow" role="group" aria-label="아침·점심·저녁 복용 체크"></div>
+        <p class="dose-hint" id="prnHint">칸을 누르면 지금 시각으로 기록해요</p>
       </div>
     </section>
 
@@ -198,7 +223,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2.6 · 나·아내 따로 기록 · 지운 약 기록도 수정·삭제</p>
+    <p class="foot-ver">약쏘옥 v2.7 · 나·아내 따로 · 어쩌다 약 아침·점심·저녁 체크</p>
   </footer>
 </div>
 
@@ -456,6 +481,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=8"></script>
+<script src="./app.js?v=9"></script>
 </body>
 </html>
