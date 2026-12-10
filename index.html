@@ -16,7 +16,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<link rel="stylesheet" href="./styles.css?v=9">
+<link rel="stylesheet" href="./styles.css?v=10">
 </head>
 <body>
 <div class="app" id="app">
@@ -136,9 +136,16 @@
         </div>
         <div class="win-bar-body" id="winBarBody"></div>
       </div>
-      <div class="log-list" id="winLogList"></div>
-      <div class="day-total" id="winTotals" hidden></div>
-      <p class="today-note" id="winNote">「용량 확인」을 켠 약만 24시간 합산되고, 24시간이 지나면 저절로 빠져요</p>
+      <!-- v2.8 · 개별 기록·약별 리셋 안내는 접어 둔다 (기본 접힘) -->
+      <button type="button" class="fold-btn" id="winToggle" aria-expanded="false" aria-controls="winDetail" hidden>
+        <span id="winToggleText">상세 내역 보기</span>
+        <span class="fold-chev" id="winChev" aria-hidden="true"></span>
+      </button>
+      <div class="win-detail" id="winDetail">
+        <div class="log-list" id="winLogList"></div>
+        <div class="day-total" id="winTotals" hidden></div>
+        <p class="today-note" id="winNote">「용량 확인」을 켠 약만 24시간 합산되고, 24시간이 지나면 저절로 빠져요</p>
+      </div>
     </section>
 
     <!-- ── 내 약 ───────────────────────── -->
@@ -150,8 +157,13 @@
         </div>
         <button type="button" class="soft-btn" id="addMedBtn">＋ 약 추가</button>
       </div>
+      <!-- v2.8 · 목록은 접어 두고, 펼치면 최근에 먹은 약이 맨 위 -->
+      <button type="button" class="fold-btn" id="medsToggle" aria-expanded="false" aria-controls="medList" hidden>
+        <span id="medsToggleText">내 약 보기</span>
+        <span class="fold-chev" id="medsChev" aria-hidden="true"></span>
+      </button>
       <div class="med-list" id="medList"></div>
-      <p class="meds-foot">약 이름을 누르면 용량·「용량 확인」을 고칠 수 있어요 · ＋ 기록으로 먹은 시각을 적어요</p>
+      <p class="meds-foot" id="medsFoot">약 이름을 누르면 용량·「용량 확인」을 고칠 수 있어요 · ＋ 기록으로 먹은 시각을 적어요</p>
     </section>
 
     <!-- ── 통계 ───────────────────────── -->
@@ -223,7 +235,7 @@
   <footer class="foot">
     <button type="button" class="link-btn foot-link" id="backupLink">백업 · 복원</button>
     <p class="foot-note">기록은 이 폰(브라우저)에만 저장돼요.<br>폰을 바꾸기 전엔 꼭 백업해 주세요.</p>
-    <p class="foot-ver">약쏘옥 v2.7 · 나·아내 따로 · 어쩌다 약 아침·점심·저녁 체크</p>
+    <p class="foot-ver">약쏘옥 v2.8 · 같은 이름 약 한 칩 · 상세 내역 접기 · 최근 먹은 약 위로</p>
   </footer>
 </div>
 
@@ -481,6 +493,6 @@
   <button type="button" class="toast-action" id="toastAction" hidden>되돌리기</button>
 </div>
 
-<script src="./app.js?v=9"></script>
+<script src="./app.js?v=10"></script>
 </body>
 </html>

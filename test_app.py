@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.7 · 자동 검증 (정기 복용·어쩌다 약 아침·점심·저녁 · 지운 약 기록 · 나·아내 전환 · 24시간 합계)
+"""약쏘옥 v2.8 · 자동 검증 (같은 이름 약 한 칩 · 상세 접기 · 최근 먹은 약 위 · 나·아내 전환)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v9·쿼리 v9·푸터 v2.7
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v10·쿼리 v10·푸터 v2.8
+  · v2.8 같은 이름 약 한 칩: 이름이 같은 어쩌다 약(공백·대소문자만 정리)은 칩 하나로 묶이고,
+    그 칩을 고르면 medId가 달라도 아침·점심·저녁 칸과 오늘 횟수에 모두 합쳐서 보임,
+    빈 칸을 누르면 그 묶음의 대표(가장 최근에 쓴) 약으로 저장, 「약 추가」에서 이미 있는
+    이름이면 새 약을 만들지 않고(첫 복용을 켰으면 기존 약에 복용만) 담지 않았다고 안내
+  · v2.8 최근 24시간 상세 접기: 헤더·파란 합계 박스는 늘 보이고 개별 기록·약별 리셋 안내·하단
+    설명은 기본 접힘, 「상세 내역 N건 보기」/「접기」로 열고 닫기
+  · v2.8 내 약 접기·정렬: 목록은 기본 접힘이고 「내 약 N종 보기」로 펼침, 펼치면 최근에 먹은
+    약(최근 복용 시각 내림차순)이 맨 위·기록 없는 약은 담은 순서대로 아래, 새로고침하면 다시 접힘
   · v2.7 히어로 카드 「정기 복용 | 어쩌다 먹는 약」: 정기 복용 약이 없으면 어쩌다 탭 자동 선택,
     약 칩(마지막에 본 약 기억)·아침·점심·저녁 칸(빈 칸 원터치 기록·찬 칸은 기록 시트),
     시각 기준 칸 배정(아침 04:00~11:29·점심 11:30~16:59·저녁 17:00~03:59), 같은 칸 2회 표시,
@@ -74,8 +82,41 @@ def serve():
     return httpd, httpd.server_address[1]
 
 
+# v2.8 · 접기(기본 접힘) 카드를 펼쳐서 읽고 누르는 도우미
+FOLD_OF = {
+    "#winLogList": "#winToggle",
+    "#winTotals": "#winToggle",
+    "#winNote": "#winToggle",
+    "#medList": "#medsToggle",
+    "#medsFoot": "#medsToggle",
+}
+
+
+def reveal(pg, toggle):
+    """접혀 있으면 펼친다 (이미 펼쳐져 있거나 버튼이 없으면 그대로)."""
+    try:
+        btn = pg.locator(toggle)
+        if btn.count() == 0 or not btn.is_visible():
+            return
+        if (pg.get_attribute(toggle, "aria-expanded") or "false") != "true":
+            btn.click()
+            pg.wait_for_timeout(40)
+    except Exception:
+        pass
+
+
 def text(page, sel):
+    root = sel.split()[0].split("[")[0]
+    toggle = FOLD_OF.get(root)
+    if toggle:
+        reveal(page, toggle)
     return page.locator(sel).inner_text().strip()
+
+
+def mclick(pg, sel):
+    """목록이 접혀 있어도 펼친 뒤 누른다."""
+    reveal(pg, "#winToggle" if "winLogList" in sel else "#medsToggle")
+    pg.locator(sel).first.click()
 
 
 def body_text(page):
@@ -190,13 +231,12 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v9", any(str(k).endswith("v9") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v9", "app.js?v=9" in page.content() and "styles.css?v=9" in page.content())
-        check("푸터 v2.7", "v2.7" in text(page, ".foot-ver") and "어쩌다" in text(page, ".foot-ver"),
+        check("서비스워커 캐시 v10", any(str(k).endswith("v10") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v10", "app.js?v=10" in page.content() and "styles.css?v=10" in page.content())
+        check("푸터 v2.8", "v2.8" in text(page, ".foot-ver") and "접기" in text(page, ".foot-ver"),
               text(page, ".foot-ver"))
-        check("구버전 v2.4 캐시 남지 않음", not any(str(k).endswith("v6") for k in sw_cache), sw_cache)
-        check("구버전 v2.5 캐시 남지 않음", not any(str(k).endswith("v7") for k in sw_cache), sw_cache)
-        check("구버전 v2.6 캐시 남지 않음", not any(str(k).endswith("v8") for k in sw_cache), sw_cache)
+        for old_v, old_name in (("v6", "v2.4"), ("v7", "v2.5"), ("v8", "v2.6"), ("v9", "v2.7")):
+            check(f"구버전 {old_name} 캐시 남지 않음", not any(str(k).endswith(old_v) for k in sw_cache), sw_cache)
 
         # ── 첫 화면 (나) ─────────────────────────────
         check("제목 약쏘옥", text(page, ".brand-title") == "약쏘옥", text(page, ".brand-title"))
@@ -350,7 +390,7 @@ def main():
         shot(page, "06_home_two_meds_390.png")
 
         # ── 어쩌다 약 1회 기록 ─────────────────────
-        page.click(f".med-rec[data-rec='{tylenol}']")
+        mclick(page, f".med-rec[data-rec='{tylenol}']")
         page.wait_for_timeout(350)
         check("복용 기록 시트 열림", page.locator("#logWrap").is_visible())
         check("기록 시트에 약 이름", text(page, "#logMedName") == "타이레놀 500mg", text(page, "#logMedName"))
@@ -415,6 +455,7 @@ def main():
               row_time.replace("\n", " | "))
         check("내 약에 최근 24시간 1번·500mg", "최근 24시간 1번" in text(page, "#medList") and "500mg" in text(page, "#medList"),
               text(page, "#medList").replace("\n", " | "))
+        reveal(page, "#winToggle")
         check("최근 24시간 약별 요약(하루 최대량)", page.locator("#winTotals").is_visible() and "4,000mg 이내" in text(page, "#winTotals"),
               text(page, "#winTotals"))
         check("최근 24시간 합계에 리셋 시각 안내", "리셋" in text(page, "#winTotals") and "뒤(" in text(page, "#winTotals"),
@@ -424,7 +465,7 @@ def main():
         shot(page, "07_home_with_tylenol_390.png")
 
         # ── 같은 날 여러 번 (2알) + 간격 경고 ──────
-        page.click(f".med-rec[data-rec='{tylenol}']")
+        mclick(page, f".med-rec[data-rec='{tylenol}']")
         page.wait_for_timeout(300)
         page.fill("#logQty", "2")
         page.wait_for_timeout(200)
@@ -583,7 +624,7 @@ def main():
         check("하루 상세 닫힘", page.locator("#dayWrap").is_hidden())
 
         # ── 기본 약 설정 (탈모약 용량) ─────────────
-        page.click(".med-main[data-med='hair']")
+        mclick(page, ".med-main[data-med='hair']")
         page.wait_for_timeout(350)
         check("기본 약 설정 제목", text(page, "#medTitle") == "기본 약 설정", text(page, "#medTitle"))
         check("기본 약은 삭제 불가", page.locator("#medDelete").is_hidden())
@@ -597,7 +638,7 @@ def main():
         check("탈모약 용량 변경 저장", store(page)["meds"]["hair"]["dose"] == "2.5mg", store(page)["meds"]["hair"]["dose"])
         check("내 약에 새 용량 반영", "2.5mg" in text(page, "#medList"), text(page, "#medList").replace("\n", " | "))
         check("이미 먹은 기록의 용량은 그대로", text(page, "#doseMeta") == "1mg · 1알", text(page, "#doseMeta"))
-        page.click(".med-main[data-med='hair']")
+        mclick(page, ".med-main[data-med='hair']")
         page.wait_for_timeout(300)
         page.fill("#medDose", "1mg")
         page.click("#medSave")
@@ -623,7 +664,7 @@ def main():
         check("매일 약 추가", bool(vit), vit)
         check("비타민D trackDose False 저장", med_of(page, "비타민D").get("trackDose") is False, med_of(page, "비타민D"))
         check("매일 약이 원터치 카드를 빼앗지 않음", store(page)["dailyMedId"] == "hair", store(page)["dailyMedId"])
-        page.click(f".med-rec[data-rec='{vit}']")
+        mclick(page, f".med-rec[data-rec='{vit}']")
         page.wait_for_timeout(350)
         page.click("#logSave")
         page.wait_for_timeout(400)
@@ -636,7 +677,7 @@ def main():
         shot(page, "13_home_three_meds_390.png")
 
         # ── 약 삭제 (지난 기록 유지) ──────────────
-        page.click(f".med-main[data-med='{vit}']")
+        mclick(page, f".med-main[data-med='{vit}']")
         page.wait_for_timeout(350)
         check("약 수정 제목", text(page, "#medTitle") == "약 수정", text(page, "#medTitle"))
         check("약 삭제 버튼 표시", page.locator("#medDelete").is_visible())
@@ -988,7 +1029,7 @@ def main():
         wmed = [k for k, v in (wife_store(ppage)["meds"] or {}).items() if v["name"] == "유산균"]
         check("v2.5 아내 약 목록에 유산균", len(wmed) == 1, list((wife_store(ppage)["meds"] or {}).keys()))
         check("v2.5 아내 약은 「나」에 안 들어감", med_id(page, "유산균") is None)
-        ppage.click(f".med-rec[data-rec='{wmed[0]}']")
+        mclick(ppage, f".med-rec[data-rec='{wmed[0]}']")
         ppage.clock.run_for(320)
         check("v2.5 아내 기록 시트 대상", ptext("#logWho") == "아내의 약", ptext("#logWho"))
         ppage.click("#logSave")
@@ -1054,7 +1095,7 @@ def main():
 
         # 원터치 약을 「어쩌다 먹는 약」으로 바꾸면 그 기록은 다른 약 기록으로 옮겨 남는다
         hy = [k for k, v in (wife_store(ppage)["meds"] or {}).items() if v["name"] == "갑상선약"][0]
-        ppage.click(f".med-main[data-med='{hy}']")
+        mclick(ppage, f".med-main[data-med='{hy}']")
         ppage.clock.run_for(320)
         ppage.click(".seg-btn[data-kind='occasional']")
         ppage.click("#medSave")
@@ -1138,7 +1179,7 @@ def main():
               gpage.locator("#winLogList .log-row").count())
 
         # 최근 24시간 목록에서도 그 기록을 눌러 고칠 수 있다
-        gpage.locator("#winLogList .log-row[data-log='b1']").click()
+        mclick(gpage, "#winLogList .log-row[data-log='b1']")
         gpage.clock.run_for(320)
         check("v2.6 최근 24시간 기록도 시트가 열림", gpage.locator("#logWrap").is_visible())
         check("v2.6 최근 24시간에서 연 기록 이름", gtext("#logMedName") == "이부프로펜 200mg", gtext("#logMedName"))
@@ -1147,7 +1188,7 @@ def main():
         gpage.clock.run_for(250)
 
         # 내 약에서 타이레놀 500mg 삭제 (지난 기록은 유지)
-        gpage.click(".med-main[data-med='t1']")
+        mclick(gpage, ".med-main[data-med='t1']")
         gpage.clock.run_for(320)
         gpage.click("#medDelete")
         gpage.clock.run_for(350)
@@ -1238,7 +1279,7 @@ def main():
         check("v2.6 새로고침 후 내 약 목록 그대로(2종)", len(st["meds"]) == 2, list(st["meds"].keys()))
 
         # 다른 약을 열었을 때 지운 약 표시가 남아 있지 않다
-        gpage.locator("#winLogList .log-row[data-log='b1']").click()
+        mclick(gpage, "#winLogList .log-row[data-log='b1']")
         gpage.clock.run_for(320)
         check("v2.6 다른 약을 열면 지운 약 표시 없음", "지운 약" not in gtext("#logMedSub")
               and gtext("#logMedName") == "이부프로펜 200mg", (gtext("#logMedName"), gtext("#logMedSub")))
@@ -1260,7 +1301,7 @@ def main():
         gpage.reload()
         gpage.clock.run_for(500)
         check("v2.6 원터치 약은 갑상선약", "갑상선약" in gtext("#takeBtn"), gtext("#takeBtn").replace("\n", " "))
-        gpage.click(".med-main[data-med='d1']")
+        mclick(gpage, ".med-main[data-med='d1']")
         gpage.clock.run_for(320)
         gpage.click("#medDelete")
         gpage.clock.run_for(350)
@@ -1399,7 +1440,7 @@ def main():
         wpage.screenshot(path=os.path.join(OUT, "17_win_24h_390.png"))
 
         # ── 기록 시트: 입력 시각 기준 24시간 합계·경고 ──────────────
-        wpage.click(".med-rec[data-rec='t1']")
+        mclick(wpage, ".med-rec[data-rec='t1']")
         wpage.clock.run_for(300)
         check("시트: 최근 24시간 합계(기존 1,500 + 이번 500)", "최근 24시간 2,000mg / 하루 4,000mg" in text(wpage, "#logTotal"),
               text(wpage, "#logTotal"))
@@ -1438,7 +1479,7 @@ def main():
         wpage.clock.fast_forward("11:00:00")
         wpage.clock.run_for(200)
         check("리셋: 다음 날 08:30 → 24시간 안 기록 없음", "아직 없어요" == text(wpage, "#winSum"), text(wpage, "#winSum"))
-        check("리셋: 합계 카드 숨김", wpage.locator("#winTotals").is_hidden())
+        check("리셋: 합계 카드 숨김", wpage.evaluate("document.getElementById('winTotals').hidden"))
         check("리셋: 내 약도 기록 없음으로", "최근 24시간 기록 없음" in text(wpage, "#medList"),
               text(wpage, "#medList").replace("\n", " | "))
         check("리셋: 오늘 목록도 비움", "아직 기록이 없어요" in text(wpage, "#todaySum"), text(wpage, "#todaySum"))
@@ -1478,7 +1519,7 @@ def main():
         check("용량 확인 켠 약 없음 안내", "「용량 확인」을 켠 약이 없어요" in text(tpage, "#winLogList"),
               text(tpage, "#winLogList"))
         check("용량 확인 켠 약 없음 요약", "용량 확인 켠 약만" in text(tpage, "#winSum"), text(tpage, "#winSum"))
-        check("용량 확인 켠 약 없으면 합계 숨김", tpage.locator("#winTotals").is_hidden())
+        check("용량 확인 켠 약 없으면 합계 숨김", tpage.evaluate("document.getElementById('winTotals').hidden"))
         tpage.wait_for_timeout(420)
         tpage.screenshot(path=os.path.join(OUT, "24_v22_no_track_390.png"))
 
@@ -1544,7 +1585,7 @@ def main():
         tpage.screenshot(path=os.path.join(OUT, "25_v22_track_only_390.png"))
 
         # 타이레놀 「용량 확인」 끄기
-        tpage.click(".med-main[data-med='t1']")
+        mclick(tpage, ".med-main[data-med='t1']")
         tpage.clock.run_for(300)
         check("수정 시트: 타이레놀 용량 확인 ON", tpage.get_attribute("#medTrack", "aria-checked") == "true", tpage.get_attribute("#medTrack", "aria-checked"))
         tpage.click("#medTrack")
@@ -1563,7 +1604,7 @@ def main():
               text(tpage, "#todayLogList").replace("\n", " | "))
 
         # 끈 약의 기록 시트 — 합계·경고 없이 시각만
-        tpage.click(".med-rec[data-rec='t1']")
+        mclick(tpage, ".med-rec[data-rec='t1']")
         tpage.clock.run_for(300)
         check("끈 약 기록 시트: 24시간 합계 숨김", tpage.locator("#logTotal").is_hidden())
         check("끈 약 기록 시트 안내", "용량 확인" in text(tpage, "#logHint"), text(tpage, "#logHint"))
@@ -1579,7 +1620,7 @@ def main():
         check("끈 약도 기록은 남음(2건)", len(t1logs) == 2, len(t1logs))
 
         # 자정을 넘기는 조절
-        tpage.click(".med-rec[data-rec='t1']")
+        mclick(tpage, ".med-rec[data-rec='t1']")
         tpage.clock.run_for(300)
         tpage.fill("#logTime", "00:05")
         tpage.clock.run_for(150)
@@ -1593,7 +1634,7 @@ def main():
         tpage.clock.run_for(300)
 
         # 감기약 「용량 확인」 켜기
-        tpage.click(".med-main[data-med='c1']")
+        mclick(tpage, ".med-main[data-med='c1']")
         tpage.clock.run_for(300)
         tpage.click("#medTrackBar .track-title")
         tpage.clock.run_for(200)
@@ -1611,7 +1652,7 @@ def main():
         tpage.screenshot(path=os.path.join(OUT, "27_v22_cold_on_390.png"))
 
         # 켠 약의 기록 시트 — 합계·경고 다시 보임
-        tpage.click(".med-rec[data-rec='c1']")
+        mclick(tpage, ".med-rec[data-rec='c1']")
         tpage.clock.run_for(300)
         check("켠 약 기록 시트: 24시간 합계 보임", tpage.locator("#logTotal").is_visible() and "최근 24시간" in text(tpage, "#logTotal"),
               text(tpage, "#logTotal"))
@@ -1773,7 +1814,7 @@ def main():
         fpage.clock.run_for(300)
 
         # 수정 시트에서는 첫 복용 칸이 보이지 않는다
-        fpage.click(f".med-main[data-med='{mag}']")
+        mclick(fpage, f".med-main[data-med='{mag}']")
         fpage.clock.run_for(320)
         check("v2.3 수정 시트에는 첫 복용 칸 숨김", fpage.locator("#medFirstBox").is_hidden())
         fpage.click("#medClose")
@@ -1834,6 +1875,7 @@ def main():
         check("v2.4 합계 바에 하루 한도", "하루 4,000mg 이내" in text(bpage, "#winBar"), text(bpage, "#winBar").replace("\n", " | "))
         check("v2.4 합계 바 약 줄은 하나", bpage.locator("#winBarBody .win-bar-row").count() == 1,
               bpage.locator("#winBar .win-bar-row").count())
+        reveal(bpage, "#winToggle")
         check("v2.4 합계 바는 요약줄 바로 아래·목록 첫 줄 위",
               bpage.evaluate("""() => {
                 const bar = document.getElementById('winBar');
@@ -1908,7 +1950,8 @@ def main():
         bpage.fill("#medName", "레보티록신 0.5mg")
         bpage.clock.run_for(200)
         check("v2.4 같은 이름 약이 있으면 안내", bpage.locator("#medDupNote").is_visible()
-              and "묶여서 계산돼요" in text(bpage, "#medDupNote"), text(bpage, "#medDupNote"))
+              and "이미 「레보티록신 0.5mg」" in text(bpage, "#medDupNote")
+              and "새로 담지 않아요" in text(bpage, "#medDupNote"), text(bpage, "#medDupNote"))
         bpage.fill("#medName", "새약")
         bpage.clock.run_for(200)
         check("v2.4 다른 이름이면 안내 숨김", bpage.locator("#medDupNote").is_hidden())
@@ -1916,7 +1959,7 @@ def main():
         bpage.click("#medClose")
         bpage.clock.run_for(300)
 
-        bpage.click(".med-rec[data-rec='lv']")
+        mclick(bpage, ".med-rec[data-rec='lv']")
         bpage.clock.run_for(320)
         check("v2.4 기록 시트 용량 기본값 0.5mg", bpage.input_value("#logDose") == "0.5mg", bpage.input_value("#logDose"))
         log_chips = bpage.locator("#logDosePresets .chip").all_inner_texts()
@@ -1935,14 +1978,14 @@ def main():
         check("v2.4 0.5mg 1회 → 합계 0.5mg", "최근 24시간 1번 0.5mg" in text(bpage, "#winTotals"), lv_totals())
         check("v2.4 0.5mg 1회 → 바 0.5mg", text(bpage, "#winBarTotal") == "0.5mg", text(bpage, "#winBarTotal"))
 
-        bpage.click(".med-rec[data-rec='lv']")
+        mclick(bpage, ".med-rec[data-rec='lv']")
         bpage.clock.run_for(320)
         bpage.click("#logSave")
         bpage.clock.run_for(420)
         check("v2.4 0.5mg 2회 → 0mg이 아니라 1mg", "최근 24시간 2번 1mg" in text(bpage, "#winTotals"), lv_totals())
         check("v2.4 0.5mg 2회 → 바 1mg", text(bpage, "#winBarTotal") == "1mg", text(bpage, "#winBarTotal"))
 
-        bpage.click(".med-rec[data-rec='lv']")
+        mclick(bpage, ".med-rec[data-rec='lv']")
         bpage.clock.run_for(320)
         bpage.click("#logSave")
         bpage.clock.run_for(420)
@@ -1957,7 +2000,7 @@ def main():
         bpage.screenshot(path=os.path.join(OUT, "33_v24_half_mg_total_390.png"))
 
         # 0.5mg을 4번 더하면 정확히 2mg (0.5 × 4)
-        bpage.click(".med-rec[data-rec='lv']")
+        mclick(bpage, ".med-rec[data-rec='lv']")
         bpage.clock.run_for(300)
         bpage.click("#logSave")
         bpage.clock.run_for(400)
@@ -2155,7 +2198,7 @@ def main():
               (wife_store(ypage)["logs"].get("t1", []), ytext("#slotRow [data-slot='lunch']")))
 
         # ── 같은 칸에 두 번(추가 복용)도 합계에 정확히 ────
-        ypage.click(".med-rec[data-rec='t1']")
+        mclick(ypage, ".med-rec[data-rec='t1']")
         ypage.clock.run_for(350)
         ypage.fill("#logTime", "15:50")
         ypage.clock.run_for(150)
@@ -2221,6 +2264,242 @@ def main():
 
         check("콘솔 에러 0건(v2.7 어쩌다 약)", len(yerrors) == 0, yerrors[:3])
         yctx.close()
+
+        # ── v2.8 같은 이름 약 한 칩 · 최근 24시간 상세 접기 · 내 약 접기·(최신 복용순) (시계 고정: 2026-12-10 17:40 KST) ──
+        zctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        zpage = zctx.new_page()
+        zpage.set_default_timeout(8000)
+        zerrors = []
+        zpage.on("console", lambda m: zerrors.append("console: " + m.text) if m.type == "error" else None)
+        zpage.on("pageerror", lambda e: zerrors.append("pageerror: " + str(e)))
+        zpage.clock.install(time=datetime.datetime(2026, 12, 10, 17, 40, 0, tzinfo=KST))
+        zpage.goto(base)
+        zpage.clock.run_for(500)
+
+        def ztext(sel):
+            return text(zpage, sel)
+
+        def zrec(rid, d, at, name="타이레놀 500mg", dose="500mg"):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose,
+                    "qty": 1, "unit": "알", "memo": "", "cut": 0}
+
+        def ztyl(mid):
+            return {"id": mid, "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                    "unit": "알", "memo": "", "createdAt": "2026-12-07", "maxDayMg": 4000, "minGapH": 4,
+                    "trackDose": True}
+
+        def zcount_meds():
+            return len((store(zpage) or {}).get("meds") or {})
+
+        # 1번 사진(IMG_0111)처럼 「타이레놀 500mg」을 다섯 번 담아 medId가 다섯 개인 상태
+        z_seed_me = {
+            "v": 3, "stock": 90, "cap": 90,
+            "doses": {"2026-12-10": {"at": "08:00", "cut": 0, "dose": "1mg", "qty": 1, "unit": "알", "memo": ""}},
+            "refills": [], "startedOn": "2026-12-01",
+            "meds": {
+                "hair": dict(HAIR_SEED),
+                "t1": ztyl("t1"), "t2": ztyl("t2"), "t3": ztyl("t3"), "t4": ztyl("t4"), "t5": ztyl("t5"),
+                "s1": {"id": "s1", "name": "소화기약", "kind": "occasional", "dose": "", "qty": 1, "unit": "알",
+                       "memo": "", "createdAt": "2026-12-08", "trackDose": False},
+            },
+            "logs": {
+                "t1": [zrec("a1", "2026-12-10", "08:10")],
+                "t2": [zrec("a2", "2026-12-10", "13:20")],
+                "t3": [zrec("a3", "2026-12-09", "21:00")],
+                "s1": [zrec("b1", "2026-12-10", "17:20", "소화기약", "")],
+            },
+            "dailyMedId": "hair",
+        }
+        z_seed_wife = {"v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+                       "meds": {}, "logs": {}, "dailyMedId": None}
+        seed_doc(zpage, z_seed_me, z_seed_wife, active="me")
+        zpage.reload()
+        zpage.clock.run_for(700)
+
+        # ── v2.8-2 · 최근 24시간 상세는 기본 접힘(헤더·파란 합계 박스는 그대로) ──
+        check("v2.8 상세 내역 기본 접힘", zpage.locator("#winDetail").is_hidden()
+              and zpage.get_attribute("#winToggle", "aria-expanded") == "false",
+              zpage.get_attribute("#winToggle", "aria-expanded"))
+        check("v2.8 접힘 버튼에 건수 표시", ztext("#winToggle") == "상세 내역 3건 보기", ztext("#winToggle"))
+        check("v2.8 접혀도 파란 합계 박스는 보임", zpage.locator("#winBar").is_visible()
+              and ztext("#winBarTotal") == "1,500mg" and "3번 · 하루 4,000mg 이내" in ztext("#winBar"),
+              (ztext("#winBarTotal"), ztext("#winBar").replace("\n", " | ")))
+        check("v2.8 접혀도 헤더 요약은 보임", "3건" in ztext("#winSum"), ztext("#winSum"))
+
+        # ── v2.8-3 · 내 약 목록도 기본 접힘 ──
+        check("v2.8 내 약 목록 기본 접힘", zpage.locator("#medList").is_hidden(),
+              zpage.get_attribute("#medsToggle", "aria-expanded"))
+        check("v2.8 내 약 접힘 버튼에 약 개수", ztext("#medsToggle") == "내 약 7종 보기", ztext("#medsToggle"))
+        check("v2.8 접힌 내 약 안내문도 숨김", zpage.locator("#medsFoot").is_hidden())
+        check("v2.8 접혀도 ＋ 약 추가는 그대로", zpage.locator("#addMedBtn").is_visible())
+
+        zpage.locator("#winBar").scroll_into_view_if_needed()
+        zpage.clock.run_for(150)
+        shot(zpage, "60_v28_win_detail_collapsed_390.png")
+        zpage.locator("#medsKicker").scroll_into_view_if_needed()
+        zpage.clock.run_for(150)
+        shot(zpage, "61_v28_meds_collapsed_390.png")
+
+        # ── v2.8-2 · 펼치면 개별 기록·약별 리셋 안내가 나온다 ──
+        zpage.click("#winToggle")
+        zpage.clock.run_for(250)
+        check("v2.8 펼치면 상세 보임", zpage.locator("#winDetail").is_visible()
+              and zpage.get_attribute("#winToggle", "aria-expanded") == "true",
+              zpage.get_attribute("#winToggle", "aria-expanded"))
+        check("v2.8 펼친 버튼 문구", ztext("#winToggle") == "상세 내역 접기", ztext("#winToggle"))
+        check("v2.8 펼치면 개별 기록 3줄", zpage.locator("#winLogList .log-row").count() == 3,
+              zpage.locator("#winLogList .log-row").count())
+        check("v2.8 펼치면 약별 리셋 안내", zpage.locator("#winTotals").is_visible()
+              and "타이레놀 500mg · 최근 24시간 3번 1,500mg" in ztext("#winTotals"),
+              ztext("#winTotals").replace("\n", " | "))
+        check("v2.8 펼치면 하단 설명도 보임", zpage.locator("#winNote").is_visible()
+              and "용량 확인" in ztext("#winNote"), ztext("#winNote"))
+        check("v2.8 펼친 뒤에도 합계 박스 그대로", ztext("#winBarTotal") == "1,500mg", ztext("#winBarTotal"))
+        zpage.locator("#winBar").scroll_into_view_if_needed()
+        zpage.clock.run_for(100)
+        shot(zpage, "62_v28_win_detail_expanded_390.png")
+        zpage.click("#winToggle")
+        zpage.clock.run_for(250)
+        check("v2.8 다시 누르면 접힘", zpage.locator("#winDetail").is_hidden()
+              and zpage.get_attribute("#winToggle", "aria-expanded") == "false")
+
+        # ── v2.8-3 · 내 약을 펼치면 최근에 먹은 약이 맨 위 ──
+        zpage.click("#medsToggle")
+        zpage.clock.run_for(250)
+        zids = zpage.eval_on_selector_all("#medList .med-main", "els => els.map(e => e.dataset.med)")
+        znames = zpage.locator("#medList .med-name").all_inner_texts()
+        check("v2.8 내 약 펼치기", zpage.locator("#medList").is_visible()
+              and ztext("#medsToggle") == "목록 접기", ztext("#medsToggle"))
+        check("v2.8 최근에 먹은 약(소화기약)이 맨 위", znames[0] == "소화기약", znames)
+        check("v2.8 최근 복용 시각 내림차순 정렬",
+              zids == ["s1", "t2", "t1", "hair", "t3", "t4", "t5"], zids)
+        check("v2.8 기록 없는 약(t4·t5)은 맨 아래", znames[-1] == "타이레놀 500mg" and zids[-2:] == ["t4", "t5"], zids)
+        zpage.locator("#medList").scroll_into_view_if_needed()
+        zpage.clock.run_for(100)
+        shot(zpage, "63_v28_meds_expanded_sorted_390.png")
+
+        # ── v2.8-1 · 어쩌다 약 칩은 같은 이름이면 하나만 ──
+        zpage.click("#modePrn")
+        zpage.clock.run_for(300)
+        chips = zpage.locator("#prnMedChips .chip").all_inner_texts()
+        check("v2.8 같은 이름 약 칩 하나로", chips == ["타이레놀 500mg", "소화기약", "＋ 약 추가"], chips)
+        check("v2.8 칩에 같은 이름 5개를 합쳤다고 안내",
+              "같은 이름 약 5개" in (zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "aria-label") or ""),
+              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "aria-label"))
+        check("v2.8 칩 대표 약은 가장 최근에 쓴 t2",
+              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "data-prn-med") == "t2",
+              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "data-prn-med"))
+        zpage.evaluate("window.scrollTo(0, 0)")
+        zpage.clock.run_for(100)
+        shot(zpage, "64_v28_prn_chip_dedupe_390.png")
+
+        # ── v2.8-1 · 그 칩을 고르면 다섯 medId 기록이 한 화면에 합쳐진다 ──
+        zpage.click("#prnMedChips [data-prn-key='타이레놀 500mg']")
+        zpage.clock.run_for(300)
+        check("v2.8 다른 medId 기록이 아침 칸에(t1 08:10)", "오전 8:10" in ztext("#slotRow [data-slot='morning']"),
+              ztext("#slotRow").replace("\n", " | "))
+        check("v2.8 다른 medId 기록이 점심 칸에(t2 13:20)", "오후 1:20" in ztext("#slotRow [data-slot='lunch']"),
+              ztext("#slotRow [data-slot='lunch']"))
+        check("v2.8 합쳐서 2번 챙김", ztext("#prnStatus") == "2번 챙겼어요", ztext("#prnStatus"))
+        check("v2.8 부제도 합산 횟수", ztext("#prnMeta") == "500mg · 1알 · 오늘 2회", ztext("#prnMeta"))
+        shot(zpage, "65_v28_prn_merged_slots_390.png")
+
+        # 빈 칸을 누르면 대표(가장 최근에 쓴 t2) 약으로 저장된다
+        zpage.click("#slotRow [data-slot='dinner']")
+        zpage.clock.run_for(400)
+        zlogs = store(zpage)["logs"]
+        check("v2.8 빈 칸 기록은 대표 약(t2)으로", len(zlogs.get("t2", [])) == 2
+              and zlogs["t2"][-1]["at"] == "17:40" and zlogs["t2"][-1]["slot"] == "dinner",
+              [(r["id"], r["at"], r.get("slot")) for r in zlogs.get("t2", [])])
+        check("v2.8 다른 medId 기록은 그대로", len(zlogs.get("t1", [])) == 1 and not zlogs.get("t3") is None
+              and len(zlogs.get("t3", [])) == 1, {k: len(v) for k, v in zlogs.items()})
+        check("v2.8 저녁 칸도 오후 5:40으로", "오후 5:40" in ztext("#slotRow [data-slot='dinner']")
+              and ztext("#prnStatus") == "오늘 세 번 다 챙겼어요", (ztext("#slotRow [data-slot='dinner']"), ztext("#prnStatus")))
+        check("v2.8 칸 기록 토스트", "저녁 타이레놀 500mg 기록했어요" in ztext("#toastText"), ztext("#toastText"))
+
+        # ── v2.8-1 · 같은 이름 약은 새로 담기지 않는다 ──
+        before_meds = zcount_meds()
+        zpage.click("#prnMedChips [data-prn-add]")
+        zpage.clock.run_for(350)
+        zpage.fill("#medName", "타이레놀   500MG")
+        zpage.clock.run_for(180)
+        check("v2.8 중복 이름 안내(공백·대소문자 무시)", zpage.locator("#medDupNote").is_visible()
+              and "이미 「타이레놀 500mg」" in ztext("#medDupNote") and "새로 담지 않아요" in ztext("#medDupNote"),
+              ztext("#medDupNote"))
+        zpage.locator("#medWrap .sheet-head").scroll_into_view_if_needed()
+        zpage.clock.run_for(100)
+        shot(zpage, "66_v28_dup_add_block_390.png")
+        zpage.click("#medSave")
+        zpage.clock.run_for(350)
+        check("v2.8 중복이면 새 약을 만들지 않음", zcount_meds() == before_meds,
+              (before_meds, zcount_meds()))
+        check("v2.8 중복이면 담지 않았다고 안내", "새로 담지 않았어요" in ztext("#toastText"), ztext("#toastText"))
+        check("v2.8 중복 안내 뒤 시트 닫힘", zpage.locator("#medWrap").is_hidden())
+
+        # 「첫 복용도 바로 기록」을 켜면 기존 약에 복용만 더한다
+        zpage.click("#prnMedChips [data-prn-add]")
+        zpage.clock.run_for(350)
+        zpage.fill("#medName", "타이레놀 500MG")
+        zpage.clock.run_for(150)
+        zpage.click("#medFirst")
+        zpage.clock.run_for(200)
+        check("v2.8 첫 복용 켜면 기존 약에 기록한다고 안내", "이번 복용만 기록해요" in ztext("#medDupNote"),
+              ztext("#medDupNote"))
+        zpage.fill("#medDose", "650mg")
+        zpage.clock.run_for(150)
+        zpage.click("#medSave")
+        zpage.clock.run_for(400)
+        zlogs2 = store(zpage)["logs"]
+        check("v2.8 중복이어도 약은 그대로, 복용만 추가", zcount_meds() == before_meds
+              and len(zlogs2.get("t2", [])) == 3 and zlogs2["t2"][-1]["dose"] == "650mg",
+              (zcount_meds(), [(r["at"], r["dose"]) for r in zlogs2.get("t2", [])]))
+        check("v2.8 복용만 기록했다고 안내", "새로 담지 않고" in ztext("#toastText")
+              and "복용만 기록했어요" in ztext("#toastText"), ztext("#toastText"))
+        zpage.click("#toastAction")
+        zpage.clock.run_for(300)
+        check("v2.8 기록 취소로 되돌림", len(store(zpage)["logs"].get("t2", [])) == 2,
+              [(r["at"], r["dose"]) for r in store(zpage)["logs"].get("t2", [])])
+
+        # 새 이름의 약은 그대로 담긴다 (그리고 담으면 목록이 펼쳐진다)
+        zpage.click("#prnMedChips [data-prn-add]")
+        zpage.clock.run_for(350)
+        zpage.fill("#medName", "비타민D")
+        zpage.fill("#medDose", "1000IU")
+        zpage.clock.run_for(150)
+        zpage.click("#medSave")
+        zpage.clock.run_for(400)
+        check("v2.8 새 이름 약은 새로 담김", zcount_meds() == before_meds + 1, zcount_meds())
+        check("v2.8 담으면 내 약 목록이 펼쳐짐", zpage.locator("#medList").is_visible()
+              and ztext("#medsToggle") == "목록 접기", ztext("#medsToggle"))
+        check("v2.8 기록 없는 새 약은 맨 아래", zpage.locator("#medList .med-name").last.inner_text() == "비타민D",
+              zpage.locator("#medList .med-name").all_inner_texts())
+        check("v2.8 새 약도 칩에 한 번만(이름이 다름)", "비타민D" in zpage.locator("#prnMedChips .chip").all_inner_texts(),
+              zpage.locator("#prnMedChips .chip").all_inner_texts())
+
+        # ── v2.8 · 새로고침하면 다시 접힌 상태로 시작 ──
+        zpage.reload()
+        zpage.clock.run_for(600)
+        check("v2.8 새로고침하면 다시 접힘", zpage.locator("#winDetail").is_hidden()
+              and zpage.locator("#medList").is_hidden()
+              and zpage.get_attribute("#medsToggle", "aria-expanded") == "false",
+              (zpage.get_attribute("#winToggle", "aria-expanded"), zpage.get_attribute("#medsToggle", "aria-expanded")))
+
+        # ── v2.8 · 「아내」도 같은 규칙 (약이 없으면 목록은 그대로 보인다) ──
+        zpage.click("#whoWife")
+        zpage.clock.run_for(350)
+        check("v2.8 아내 약이 없으면 접힘 버튼 숨김", zpage.locator("#medsToggle").is_hidden()
+              and zpage.locator("#medList").is_visible(), zpage.get_attribute("#medsToggle", "hidden"))
+        check("v2.8 아내 빈 목록 안내 보임", "담은 약이 없어요" in ztext("#medList"), ztext("#medList"))
+        check("v2.8 아내 약 카드 이름표", ztext("#medsKicker") == "아내 약", ztext("#medsKicker"))
+
+        check("콘솔 에러 0건(v2.8)", len(zerrors) == 0, zerrors[:3])
+        zctx.close()
 
         browser.close()
 

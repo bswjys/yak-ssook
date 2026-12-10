@@ -1,9 +1,9 @@
-/* 약쏘옥 · 오프라인 캐시 (v9 · v2.7 정기 복용 · 어쩌다 먹는 약 아침·점심·저녁 체크)
+/* 약쏘옥 · 오프라인 캐시 (v10 · v2.8 같은 이름 약 한 칩 · 24시간 상세·내 약 접기 · 최근 먹은 약 위)
  *  - HTML·코드: 네트워크 우선 → 오프라인일때만 캐시 (새 HTML + 옛 JS 섞임 방지)
  *  - 아이콘·manifest: 캐시 우선
  */
-const CACHE = 'yak-ssook-v9';
-const VERSION = '9';
+const CACHE = 'yak-ssook-v10';
+const VERSION = '10';
 const ASSETS = [
   './',
   './index.html',

@@ -1530,3 +1530,40 @@ input, textarea, select { font-size: 16px; }
   .slot-sub { font-size: 10.5px; letter-spacing: -.2px; }
   .hero-seg .seg-btn { font-size: 12.5px; }
 }
+
+/* ── v2.8 · 접기/펼치기 (최근 24시간 상세 · 내 약 목록) ───────────────────────── */
+.fold-btn {
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  transition: background .12s ease, transform .12s ease;
+}
+.fold-btn:active { transform: scale(.99); background: var(--blue-soft); color: var(--blue-dark); }
+.fold-btn[hidden] { display: none; }
+.fold-chev {
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-top: 5.5px solid currentColor;
+  opacity: .7;
+  transition: transform .18s ease;
+}
+.fold-btn[aria-expanded="true"] { background: var(--blue-soft); color: var(--blue-dark); }
+.fold-btn[aria-expanded="true"] .fold-chev { transform: rotate(180deg); opacity: .9; }
+.win-card .fold-btn { margin-top: 2px; margin-bottom: 10px; }
+.win-detail { display: grid; gap: 0; }
+.win-detail[hidden] { display: none; }
+.meds-card .fold-btn { margin: 10px 0 8px; }
+#medList[hidden] { display: none; }
+.meds-foot[hidden] { display: none; }

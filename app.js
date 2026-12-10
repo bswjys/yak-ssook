@@ -1,4 +1,4 @@
-/* 약쏘옥 v2.7 · 나 · 아내 약 복용 기록
+/* 약쏘옥 v2.8 · 나 · 아내 약 복용 기록
  * - 모든 기록은 이 브라우저의 localStorage에만 저장한다. 외부 전송 없음.
  * - v2.5: 「나」·「아내」 프로필을 나눠 각자 meds·logs·dailyMedId 를 따로 가진다.
  *   「나」는 기존 키 yak-ssook.v1 그대로(이미 저장된 기록을 옮기지 않고 그대로 읽는다),
@@ -19,6 +19,13 @@
  * - v2.4: 「최근 24시간」 카드의 요약줄 바로 아래에 합계 바를 두어 24시간 총량을 먼저 보여 주고,
  *   이름이 같은 약은 medId가 달라도 한 묶음으로 합산한다. 1회 용량 빠른 칩에 0.5mg을 더하고
  *   소수점 용량(0.5mg·1.5mg)이 반올림으로 깨지지 않게 계산·표시를 손봤다.
+ * - v2.8: 이름이 같은 어쩌다 약(공백·대소문자만 정리해 비교)은 칩 하나로 묶어 보여 주고,
+ *   그 칩을 고르면 같은 이름의 모든 medId 기록을 아침·점심·저녁 칸과 오늘 횟수에 합쳐서 보여 준다.
+ *   빈 칸을 눌러 기록할 때는 그 묶음에서 가장 최근에 쓴(없으면 마지막에 담은) 약으로 저장한다.
+ *   「약 추가」에서 이미 있는 이름이면 새 약을 만들지 않고, 「첫 복용도 바로 기록」이 켜져 있으면
+ *   기존 약에 복용 기록만 남긴다.
+ *   「최근 24시간」은 헤더·합계 바만 남기고 개별 기록·약별 리셋 안내를 접어 두며(기본 접힘),
+ *   「내 약」·「아내 약」 목록도 접어 두고 펼치면 최근에 먹은 약이 맨 위로 온다.
  */
 (() => {
   'use strict';
@@ -99,9 +106,16 @@
     winBar: $('winBar'),
     winBarTotal: $('winBarTotal'),
     winBarBody: $('winBarBody'),
+    winToggle: $('winToggle'),
+    winToggleText: $('winToggleText'),
+    winDetail: $('winDetail'),
+    winNote: $('winNote'),
     medsKicker: $('medsKicker'),
     medsSub: $('medsSub'),
     medList: $('medList'),
+    medsFoot: $('medsFoot'),
+    medsToggle: $('medsToggle'),
+    medsToggleText: $('medsToggleText'),
     addMedBtn: $('addMedBtn'),
     rateNum: $('rateNum'),
     rateLabel: $('rateLabel'),
@@ -995,6 +1009,98 @@
   const prnIds = () => Object.keys(state.meds).filter((id) => state.meds[id] && state.meds[id].kind === 'occasional');
   const dailyIds = () => Object.keys(state.meds).filter((id) => state.meds[id] && state.meds[id].kind === 'daily');
 
+  /* ── v2.8 · 접기/펼치기 상태 (기본 접힘, 이 화면을 보는 동안만 기억) ──
+   * 「최근 24시간」 상세(개별 기록·약별 리셋 안내)와 「내 약」 목록을 접어 두어
+   * 카드가 길어지지 않게 한다. 새로고침하면 다시 접힌 상태로 열린다.
+   */
+  let winOpen = false;
+  let medsOpen = false;
+
+  function setWinOpen(on) {
+    winOpen = Boolean(on);
+    renderWin();
+  }
+
+  function setMedsOpen(on) {
+    medsOpen = Boolean(on);
+    renderMeds();
+  }
+
+  /* ── v2.8 · 같은 이름 약 묶음 ─────────────────────────
+   * '타이레놀 500mg'을 여러 번 담아 medId가 다섯 개여도 이름이 같으면(공백·대소문자만 정리)
+   * 어쩌다 약 칩·아침·점심·저녁 칸에서는 한 약처럼 다룬다.
+   */
+  function prnGroupKeyOf(med) {
+    return normName(med && med.name) || (med ? med.id : '');
+  }
+
+  /* 그 묶음에서 가장 최근에 쓴 약 — 기록이 없으면 마지막에 담은 약 */
+  function prnRepMedOf(ids) {
+    let best = null;
+    ids.forEach((id) => {
+      const med = state.meds[id];
+      if (!med) return;
+      const arr = medRecords(id);
+      const last = arr.length ? arr[arr.length - 1] : null;
+      const ms = last ? (recMsOf(last) || 0) : -1;
+      const createdAt = String(med.createdAt || '');
+      if (!best || ms > best.ms || (ms === best.ms && createdAt >= best.createdAt)) {
+        best = { id, ms, createdAt };
+      }
+    });
+    return best ? state.meds[best.id] : null;
+  }
+
+  function prnGroups() {
+    const map = new Map();
+    Object.keys(state.meds).forEach((id) => {
+      const med = state.meds[id];
+      if (!med || med.kind !== 'occasional') return;
+      const key = prnGroupKeyOf(med);
+      let g = map.get(key);
+      if (!g) {
+        g = { key, ids: [] };
+        map.set(key, g);
+      }
+      g.ids.push(id);
+    });
+    return [...map.values()].map((g) => {
+      const rep = prnRepMedOf(g.ids);
+      const name = String((rep && rep.name) || '').trim().replace(/\s+/g, ' ');
+      return { key: g.key, ids: g.ids, repId: rep ? rep.id : g.ids[0], name };
+    });
+  }
+
+  function prnGroup() {
+    const groups = prnGroups();
+    if (!groups.length) {
+      prnPref[active] = null;
+      return null;
+    }
+    let want = prnPref[active];
+    /* v2.7까지는 medId로 기억했으니, 그 약이 속한 이름 묶음으로 바꿔 준다 */
+    if (want && !groups.some((g) => g.key === want)) {
+      const med = state.meds[want];
+      if (med) want = prnGroupKeyOf(med);
+    }
+    const hit = want ? groups.find((g) => g.key === want) : null;
+    if (hit) {
+      prnPref[active] = hit.key;
+      return hit;
+    }
+    prnPref[active] = groups[0].key;
+    return groups[0];
+  }
+
+  function setPrn(key) {
+    const g = prnGroups().find((x) => x.key === key);
+    if (!g) return;
+    if (g.key === (prnGroup() || {}).key) return;
+    prnPref[active] = g.key;
+    savePrnPref();
+    renderHero();
+  }
+
   function autoHeroMode() {
     if (dailyIds().length) return 'daily';
     if (prnIds().length) return 'prn';
@@ -1009,23 +1115,6 @@
   function setHeroMode(mode) {
     if (mode !== 'daily' && mode !== 'prn') return;
     modePref[active] = mode;
-    renderHero();
-  }
-
-  function prnId() {
-    const ids = prnIds();
-    if (!ids.length) return null;
-    const want = prnPref[active];
-    if (want && ids.indexOf(want) !== -1) return want;
-    prnPref[active] = ids[0];
-    return ids[0];
-  }
-
-  function setPrn(id) {
-    if (!id || !state.meds[id] || state.meds[id].kind !== 'occasional') return;
-    if (id === prnId()) return;
-    prnPref[active] = id;
-    savePrnPref();
     renderHero();
   }
 
@@ -1045,13 +1134,18 @@
     return 'dinner';
   }
 
-  /* 그 약·그 날의 기록을 아침·점심·저녁 칸으로 나눈다(같은 칸에 두 번이면 둘 다) */
-  function slotGroups(medId, dateKey) {
+  /* 그 묶음(이름이 같은 약들)·그 날의 기록을 아침·점심·저녁 칸으로 나눈다
+   * (v2.4 칸 경계) 같은 칸에 두 번이면 둘 다 */
+  function slotGroups(ids, dateKey) {
     const out = { morning: [], lunch: [], dinner: [] };
-    (state.logs[medId] || []).forEach((r) => {
-      if (r.d !== dateKey) return;
-      const k = slotOfRec(r);
-      if (k) out[k].push(r);
+    const list = Array.isArray(ids) ? ids : [ids];
+    list.forEach((medId) => {
+      if (!medId) return;
+      medRecords(medId).forEach((r) => {
+        if (r.d !== dateKey) return;
+        const k = slotOfRec(r);
+        if (k) out[k].push(Object.assign({ medId }, r));
+      });
     });
     SLOT_KEYS.forEach((k) => out[k].sort((a, b) => (recMsOf(a) || 0) - (recMsOf(b) || 0)));
     return out;
@@ -1074,16 +1168,19 @@
     return svg;
   }
 
-  function renderPrnChips(selectedId) {
+  function renderPrnChips(selected) {
     const frag = document.createDocumentFragment();
-    prnIds().forEach((id) => {
-      const med = state.meds[id];
+    const selKey = selected ? selected.key : null;
+    prnGroups().forEach((g) => {
+      const on = g.key === selKey;
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (id === selectedId ? ' on' : '');
-      b.dataset.prnMed = id;
-      b.textContent = med.name;
-      b.setAttribute('aria-pressed', id === selectedId ? 'true' : 'false');
+      b.className = 'chip' + (on ? ' on' : '');
+      b.dataset.prnMed = g.repId;
+      b.dataset.prnKey = g.key;
+      b.textContent = g.name;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      if (g.ids.length > 1) b.setAttribute('aria-label', `${g.name} (같은 이름 약 ${g.ids.length}개 합쳐서 보기)`);
       frag.appendChild(b);
     });
     const add = document.createElement('button');
@@ -1096,8 +1193,8 @@
     el.prnMedChips.replaceChildren(frag);
   }
 
-  function renderSlots(med, key) {
-    const groups = med ? slotGroups(med.id, key) : { morning: [], lunch: [], dinner: [] };
+  function renderSlots(group, key) {
+    const groups = group ? slotGroups(group.ids, key) : { morning: [], lunch: [], dinner: [] };
     const frag = document.createDocumentFragment();
     SLOTS.forEach((slot) => {
       const recs = groups[slot.key];
@@ -1199,10 +1296,10 @@
     /* ── 어쩌다 먹는 약 ── */
     el.doseCard.classList.add('is-prn');
     el.prnWho.textContent = WHO[active];
-    const id = prnId();
-    const prnMed = id ? state.meds[id] : null;
-    renderPrnChips(id);
-    const groups = renderSlots(prnMed, key);
+    const group = prnGroup();
+    const prnMed = group ? (state.meds[group.repId] || null) : null;
+    renderPrnChips(group);
+    const groups = renderSlots(group, key);
 
     if (!prnMed) {
       el.prnStatus.textContent = '어쩌다 먹는 약이 없어요';
@@ -1224,20 +1321,21 @@
   /* 어쩌다 약 칸을 눌렀을 때 — 비었으면 지금 시각으로 바로 기록, 차 있으면 그 기록을 연다 */
   function tapPrnSlot(slotKey) {
     if (!isSlot(slotKey)) return;
-    const id = prnId();
-    const med = id ? state.meds[id] : null;
+    const group = prnGroup();
+    const med = group ? (state.meds[group.repId] || null) : null;
     if (!med) {
       openMedSheet(null, { kind: 'occasional' });
       showToast(`${WHO[active]} · 아플 때 먹는 약을 먼저 담아 주세요`);
       return;
     }
     const key = todayISO();
-    const recs = slotGroups(med.id, key)[slotKey];
+    const recs = slotGroups(group.ids, key)[slotKey];
     if (recs.length) {
       const last = recs[recs.length - 1];
-      openLogSheet(med.id, { date: key, logId: last.id });
+      openLogSheet(last.medId, { date: key, logId: last.id });
       return;
     }
+    /* 같은 이름 약이 여럿이면 그중 가장 최근에 쓴(없으면 마지막에 담은) 약으로 저장한다 */
     const rec = addLog(med, {
       d: key,
       at: nowHM(),
@@ -1402,6 +1500,17 @@
     const now = Date.now();
     const recs = trackedWinRecs(now);
 
+    /* v2.8 · 헤더와 합계 바는 늘 보이고, 개별 기록·약별 리셋 안내는 접어 둔다 */
+    const hasRecs = recs.length > 0;
+    if (el.winToggle) {
+      el.winToggle.hidden = !hasRecs;
+      el.winToggle.setAttribute('aria-expanded', hasRecs && winOpen ? 'true' : 'false');
+      if (el.winToggleText) {
+        el.winToggleText.textContent = hasRecs && winOpen ? '상세 내역 접기' : `상세 내역 ${recs.length}건 보기`;
+      }
+    }
+    if (el.winDetail) el.winDetail.hidden = hasRecs ? !winOpen : false;
+
     const frag = document.createDocumentFragment();
     if (!recs.length) {
       const p = document.createElement('p');
@@ -1546,9 +1655,44 @@
     return parts.join(' · ');
   }
 
+  function medLastMs(medId) {
+    const arr = medRecords(medId);
+    const last = arr.length ? arr[arr.length - 1] : null;
+    return last ? (recMsOf(last) || 0) : null;
+  }
+
+  /* v2.8 · 최근에 먹은 약이 맨 위 — 기록이 없는 약은 담은 순서대로 아래에 */
+  function medListIds() {
+    return Object.keys(state.meds)
+      .filter((id) => state.meds[id])
+      .map((id, i) => ({ id, i, ms: medLastMs(id) }))
+      .sort((a, b) => {
+        if (a.ms == null && b.ms == null) return a.i - b.i;
+        if (a.ms == null) return 1;
+        if (b.ms == null) return -1;
+        if (a.ms !== b.ms) return b.ms - a.ms;
+        return a.i - b.i;
+      })
+      .map((x) => x.id);
+  }
+
   function renderMeds() {
     const hid = heroId();
-    const ids = (hid ? [hid] : []).concat(Object.keys(state.meds).filter((id) => id !== hid));
+    const ids = medListIds();
+    const total = Object.keys(state.meds).length;
+
+    /* v2.8 · 목록은 접어 두고(기본 접힘), 헤더의 버튼으로 펼친다 */
+    if (el.medsToggle) {
+      el.medsToggle.hidden = total === 0;
+      el.medsToggle.setAttribute('aria-expanded', total > 0 && medsOpen ? 'true' : 'false');
+      if (el.medsToggleText) {
+        const label = active === 'wife' ? '아내 약' : '내 약';
+        el.medsToggleText.textContent = medsOpen ? '목록 접기' : `${label} ${total}종 보기`;
+      }
+    }
+    el.medList.hidden = total > 0 ? !medsOpen : false;
+    if (el.medsFoot) el.medsFoot.hidden = total > 0 ? !medsOpen : false;
+
     const frag = document.createDocumentFragment();
 
     ids.forEach((id) => {
@@ -1616,10 +1760,9 @@
       frag.appendChild(p);
     }
     el.medList.replaceChildren(frag);
-    const count = Object.keys(state.meds).length;
-    el.medsSub.textContent = count === 0
+    el.medsSub.textContent = total === 0
       ? '＋ 약 추가로 먹는 약을 담아 주세요'
-      : (count > 1 ? `${count}종 · 먹는 약마다 용량을 적어 두세요` : '먹는 약마다 용량을 적어 두세요');
+      : (total > 1 ? `${total}종 · 먹는 약마다 용량을 적어 두세요` : '먹는 약마다 용량을 적어 두세요');
   }
 
   function renderStats() {
@@ -1940,6 +2083,7 @@
     el.medFirst.setAttribute('aria-checked', medForm.first ? 'true' : 'false');
     el.medFirstBar.classList.toggle('on', medForm.first);
     el.medFirstTime.hidden = !medForm.first;
+    renderDupNote();
     el.medFirstSub.textContent = medForm.first
       ? '저장할 때 먹은 시각까지 함께 기록해요 · 약만 담으려면 꺼 두세요'
       : '지금 먹었으면 켜서 먹은 시각까지 함께 저장해요';
@@ -1972,19 +2116,27 @@
     setFirstTime(iso(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
   }
 
-  /* v2.4 · 같은 이름 약이 이미 있으면 중복 등록 대신 안내 (합산은 어차피 한 묶음) */
+  /* v2.8 · 같은 이름 약이 이미 있으면 새로 담지 않는다
+   * — 저장하면 새 약을 만들지 않고, 「첫 복용도 바로 기록」을 켰을 때만 기존 약에 복용을 더한다.
+   */
+  function findMedByName(name, exceptId) {
+    const key = normName(name);
+    if (!key) return null;
+    const id = Object.keys(state.meds).find((x) => x !== exceptId && normName(state.meds[x].name) === key);
+    return id ? state.meds[id] : null;
+  }
+
   function renderDupNote() {
-    const key = normName(el.medName.value);
-    const hitId = key
-      ? Object.keys(state.meds).find((id) => id !== medForm.id && normName(state.meds[id].name) === key)
-      : null;
-    if (!hitId) {
+    const hit = findMedByName(el.medName.value, medForm.id);
+    if (!hit) {
       el.medDupNote.hidden = true;
       el.medDupNote.textContent = '';
       return;
     }
     el.medDupNote.hidden = false;
-    el.medDupNote.textContent = `이미 「${state.meds[hitId].name}」이(가) 내 약에 있어요 · 최근 24시간 합계는 같은 이름으로 묶여서 계산돼요`;
+    el.medDupNote.textContent = medForm.first
+      ? `이미 「${hit.name}」이(가) ${active === 'wife' ? '아내 약' : '내 약'}에 있어요 · 새로 담지 않고 기존 약에 이번 복용만 기록해요`
+      : `이미 「${hit.name}」이(가) ${active === 'wife' ? '아내 약' : '내 약'}에 있어요 · 저장해도 새로 담지 않아요`;
   }
 
   function openMedSheet(medId, opts = {}) {
@@ -2103,6 +2255,59 @@
     const editing = Boolean(medForm.id);
     let firstSaved = null;
 
+    /* v2.8 · 이미 같은 이름의 약이 있으면 새로 만들지 않는다 */
+    const dupFound = editing ? null : findMedByName(name, null);
+    /* 같은 이름 약이 여럿이면 칩에서 보여 준 것과 같은 대표 약에 기록한다 */
+    const dupMed = dupFound && dupFound.kind === 'occasional'
+      ? (prnRepMedOf(Object.keys(state.meds).filter((id) => normName(state.meds[id].name) === normName(name))) || dupFound)
+      : dupFound;
+    if (dupMed) {
+      if (medForm.first && firstWhen) {
+        /* 「첫 복용도 바로 기록」을 켰으면 기존 약에 이번 복용만 더한다 */
+        let rec = null;
+        let heroRec = false;
+        if (state.dailyMedId === dupMed.id) {
+          rec = writeHeroDose(firstWhen.d, {
+            at: firstWhen.at,
+            dose: data.dose || dupMed.dose,
+            qty: data.qty,
+            unit: data.unit,
+            memo: ''
+          });
+          heroRec = true;
+        } else {
+          rec = addLog(dupMed, {
+            d: firstWhen.d,
+            at: firstWhen.at,
+            dose: data.dose || dupMed.dose,
+            qty: data.qty,
+            unit: data.unit,
+            memo: ''
+          });
+        }
+        save();
+        renderAll();
+        closeOverlay(el.medWrap);
+        const when = `${fmtMD(firstWhen.d)}${firstWhen.at ? ` ${fmtTime(firstWhen.at)}` : ''}`;
+        showToast(`이미 「${dupMed.name}」이(가) 있어 새로 담지 않고 ${when} 복용만 기록했어요`, {
+          action: {
+            label: '기록 취소',
+            run: () => {
+              if (!rec) return;
+              if (heroRec) deleteHeroDose(firstWhen.d);
+              else removeLog(dupMed, rec.id);
+              renderAll();
+              showToast('기록을 지웠어요');
+            }
+          }
+        });
+        return;
+      }
+      closeOverlay(el.medWrap);
+      showToast(`이미 「${dupMed.name}」이(가) ${active === 'wife' ? '아내 약' : '내 약'}에 있어요 · 새로 담지 않았어요`);
+      return;
+    }
+
     if (medForm.id) {
       const med = state.meds[medForm.id];
       if (!med) return;
@@ -2130,6 +2335,8 @@
         delete med.refills;
       }
       state.meds[id] = med;
+      /* 새로 담은 약이 보이도록 목록을 펼쳐 둔다 */
+      medsOpen = true;
       /* 그 프로필에 아직 원터치 카드 약이 없으면 이 매일 약이 그 자리에 올라간다 */
       if (!state.dailyMedId && kind === 'daily') setHero(id);
       if (firstWhen) {
@@ -2800,7 +3007,7 @@
       return;
     }
     const chip = e.target.closest('[data-prn-med]');
-    if (chip) setPrn(chip.dataset.prnMed);
+    if (chip) setPrn(chip.dataset.prnKey || chip.dataset.prnMed);
   });
   el.slotRow.addEventListener('click', (e) => {
     const slot = e.target.closest('.slot');
@@ -2845,6 +3052,10 @@
     openRecordFromRow(row);
   });
   el.todayAddBtn.addEventListener('click', () => openDaySheet(todayISO()));
+
+  /* v2.8 · 접기/펼치기 */
+  if (el.winToggle) el.winToggle.addEventListener('click', () => setWinOpen(!winOpen));
+  if (el.medsToggle) el.medsToggle.addEventListener('click', () => setMedsOpen(!medsOpen));
 
   /* 최근 24시간 목록도 눌러서 그 기록을 고칠 수 있게 (v2.6) */
   el.winLogList.addEventListener('click', (e) => {
