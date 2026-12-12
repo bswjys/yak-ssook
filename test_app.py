@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""약쏘옥 v2.8 · 자동 검증 (같은 이름 약 한 칩 · 상세 접기 · 최근 먹은 약 위 · 나·아내 전환)
+"""약쏘옥 v2.9 · 자동 검증 (같은 이름 약 하나로 · 하루 상세 기록 추가 칩 · 나·아내 전환)
 
     LD_LIBRARY_PATH=/workspace/.browserlibs/lib python3 test_app.py
 
 검증 항목
-  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v10·쿼리 v10·푸터 v2.8
+  · PWA 자원(manifest·sw·robots·아이콘)·서비스워커 등록·noindex/robots·캐시 v11·쿼리 v11·푸터 v2.9
+  · v2.9 같은 이름 약 하나로: 하루 상세 「기록 추가」 칩에 같은 이름 약이 여러 번 담겨 있어도 한 번만 뜨고,
+    읽는 순간 중복 약 정의는 하나로 합쳐지고 복용 기록은 한 건도 잃지 않으며(시각·용량 그대로),
+    「내 약」 목록·종류가 다른 같은 이름 약·백업 복원에서도 같은 약이 두 번 보이지 않음
   · v2.8 같은 이름 약 한 칩: 이름이 같은 어쩌다 약(공백·대소문자만 정리)은 칩 하나로 묶이고,
     그 칩을 고르면 medId가 달라도 아침·점심·저녁 칸과 오늘 횟수에 모두 합쳐서 보임,
     빈 칸을 누르면 그 묶음의 대표(가장 최근에 쓴) 약으로 저장, 「약 추가」에서 이미 있는
@@ -231,11 +234,11 @@ def main():
         sw = page.evaluate("navigator.serviceWorker.getRegistrations().then(r=>r.length)")
         check("서비스워커 등록", sw >= 1, sw)
         sw_cache = page.evaluate("caches.keys().then(k=>k)")
-        check("서비스워커 캐시 v10", any(str(k).endswith("v10") for k in sw_cache), sw_cache)
-        check("index.html 캐시 버스팅 v10", "app.js?v=10" in page.content() and "styles.css?v=10" in page.content())
-        check("푸터 v2.8", "v2.8" in text(page, ".foot-ver") and "접기" in text(page, ".foot-ver"),
+        check("서비스워커 캐시 v11", any(str(k).endswith("v11") for k in sw_cache), sw_cache)
+        check("index.html 캐시 버스팅 v11", "app.js?v=11" in page.content() and "styles.css?v=11" in page.content())
+        check("푸터 v2.9", "v2.9" in text(page, ".foot-ver") and "중복" in text(page, ".foot-ver"),
               text(page, ".foot-ver"))
-        for old_v, old_name in (("v6", "v2.4"), ("v7", "v2.5"), ("v8", "v2.6"), ("v9", "v2.7")):
+        for old_v, old_name in (("v6", "v2.4"), ("v7", "v2.5"), ("v8", "v2.6"), ("v9", "v2.7"), ("v10", "v2.8")):
             check(f"구버전 {old_name} 캐시 남지 않음", not any(str(k).endswith(old_v) for k in sw_cache), sw_cache)
 
         # ── 첫 화면 (나) ─────────────────────────────
@@ -1909,7 +1912,9 @@ def main():
         check("v2.4 하단 합계 2번 1,000mg", "타이레놀 500mg · 최근 24시간 2번 1,000mg" in wtxt, wtxt.replace("\n", " | "))
         check("v2.4 가장 먼저 리셋될 시각 9시간 39분 뒤(내일 오전 7:00) 500mg",
               "9시간 39분 뒤" in wtxt and "내일 오전 7:00" in wtxt and "500mg 리셋" in wtxt, wtxt.replace("\n", " | "))
-        check("v2.4 내 약에서는 약별로 따로 보임", text(bpage, "#medList").count("최근 24시간 1번 500mg") == 2,
+        # v2.9 · 같은 이름 약은 내 약 목록에서도 한 줄로(기록은 합산)
+        check("v2.9 내 약에서도 같은 이름 약은 한 줄", text(bpage, "#medList").count("최근 24시간 2번 1,000mg") == 1
+              and text(bpage, "#medList").count("타이레놀 500mg") == 1,
               text(bpage, "#medList").replace("\n", " | "))
 
         # 두 약의 하루 한도를 모두 900mg으로 낮추면 합산이 넘어 빨갛게
@@ -2335,7 +2340,7 @@ def main():
         # ── v2.8-3 · 내 약 목록도 기본 접힘 ──
         check("v2.8 내 약 목록 기본 접힘", zpage.locator("#medList").is_hidden(),
               zpage.get_attribute("#medsToggle", "aria-expanded"))
-        check("v2.8 내 약 접힘 버튼에 약 개수", ztext("#medsToggle") == "내 약 7종 보기", ztext("#medsToggle"))
+        check("v2.9 내 약 접힘 버튼에 약 개수(중복 합침)", ztext("#medsToggle") == "내 약 3종 보기", ztext("#medsToggle"))
         check("v2.8 접힌 내 약 안내문도 숨김", zpage.locator("#medsFoot").is_hidden())
         check("v2.8 접혀도 ＋ 약 추가는 그대로", zpage.locator("#addMedBtn").is_visible())
 
@@ -2378,8 +2383,10 @@ def main():
               and ztext("#medsToggle") == "목록 접기", ztext("#medsToggle"))
         check("v2.8 최근에 먹은 약(소화기약)이 맨 위", znames[0] == "소화기약", znames)
         check("v2.8 최근 복용 시각 내림차순 정렬",
-              zids == ["s1", "t2", "t1", "hair", "t3", "t4", "t5"], zids)
-        check("v2.8 기록 없는 약(t4·t5)은 맨 아래", znames[-1] == "타이레놀 500mg" and zids[-2:] == ["t4", "t5"], zids)
+              zids == ["s1", "t1", "hair"], zids)
+        # v2.9 · 다섯 번 담아 흔어져 있던 타이레놀은 읽을 때 t1 하나로 합쳐지고 기록은 그대로 옮겨진다
+        check("v2.9 다섯 타이레놀은 t1 하나로 합쳐짐", zids == ["s1", "t1", "hair"]
+              and znames.count("타이레놀 500mg") == 1, (zids, znames))
         zpage.locator("#medList").scroll_into_view_if_needed()
         zpage.clock.run_for(100)
         shot(zpage, "63_v28_meds_expanded_sorted_390.png")
@@ -2389,11 +2396,11 @@ def main():
         zpage.clock.run_for(300)
         chips = zpage.locator("#prnMedChips .chip").all_inner_texts()
         check("v2.8 같은 이름 약 칩 하나로", chips == ["타이레놀 500mg", "소화기약", "＋ 약 추가"], chips)
-        check("v2.8 칩에 같은 이름 5개를 합쳤다고 안내",
-              "같은 이름 약 5개" in (zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "aria-label") or ""),
+        check("v2.9 이미 하나로 합쳐져 같은 이름 안내(aria-label) 없음",
+              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "aria-label") in (None, ""),
               zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "aria-label"))
-        check("v2.8 칩 대표 약은 가장 최근에 쓴 t2",
-              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "data-prn-med") == "t2",
+        check("v2.8 칩 대표 약은 합쳐진 t1",
+              zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "data-prn-med") == "t1",
               zpage.get_attribute("#prnMedChips [data-prn-key='타이레놀 500mg']", "data-prn-med"))
         zpage.evaluate("window.scrollTo(0, 0)")
         zpage.clock.run_for(100)
@@ -2410,15 +2417,17 @@ def main():
         check("v2.8 부제도 합산 횟수", ztext("#prnMeta") == "500mg · 1알 · 오늘 2회", ztext("#prnMeta"))
         shot(zpage, "65_v28_prn_merged_slots_390.png")
 
-        # 빈 칸을 누르면 대표(가장 최근에 쓴 t2) 약으로 저장된다
+        # 빈 칸을 누르면 그 이름의 약(합쳐지는 t1)으로 저장된다
         zpage.click("#slotRow [data-slot='dinner']")
         zpage.clock.run_for(400)
         zlogs = store(zpage)["logs"]
-        check("v2.8 빈 칸 기록은 대표 약(t2)으로", len(zlogs.get("t2", [])) == 2
-              and zlogs["t2"][-1]["at"] == "17:40" and zlogs["t2"][-1]["slot"] == "dinner",
-              [(r["id"], r["at"], r.get("slot")) for r in zlogs.get("t2", [])])
-        check("v2.8 다른 medId 기록은 그대로", len(zlogs.get("t1", [])) == 1 and not zlogs.get("t3") is None
-              and len(zlogs.get("t3", [])) == 1, {k: len(v) for k, v in zlogs.items()})
+        check("v2.9 빈 칸 기록은 합쳐진 타이레놀(t1)으로", len(zlogs.get("t1", [])) == 4
+              and zlogs["t1"][-1]["at"] == "17:40" and zlogs["t1"][-1]["slot"] == "dinner",
+              [(r["id"], r["at"], r.get("slot")) for r in zlogs.get("t1", [])])
+        check("v2.9 합치면서 기록 한 건도 잃지 않음",
+              {r["id"] for r in zlogs.get("t1", [])} >= {"a1", "a2", "a3"}
+              and all(k not in zlogs for k in ("t2", "t3", "t4", "t5")),
+              {k: [r["id"] for r in v] for k, v in zlogs.items()})
         check("v2.8 저녁 칸도 오후 5:40으로", "오후 5:40" in ztext("#slotRow [data-slot='dinner']")
               and ztext("#prnStatus") == "오늘 세 번 다 챙겼어요", (ztext("#slotRow [data-slot='dinner']"), ztext("#prnStatus")))
         check("v2.8 칸 기록 토스트", "저녁 타이레놀 500mg 기록했어요" in ztext("#toastText"), ztext("#toastText"))
@@ -2457,14 +2466,14 @@ def main():
         zpage.clock.run_for(400)
         zlogs2 = store(zpage)["logs"]
         check("v2.8 중복이어도 약은 그대로, 복용만 추가", zcount_meds() == before_meds
-              and len(zlogs2.get("t2", [])) == 3 and zlogs2["t2"][-1]["dose"] == "650mg",
-              (zcount_meds(), [(r["at"], r["dose"]) for r in zlogs2.get("t2", [])]))
+              and len(zlogs2.get("t1", [])) == 5 and zlogs2["t1"][-1]["dose"] == "650mg",
+              (zcount_meds(), [(r["at"], r["dose"]) for r in zlogs2.get("t1", [])]))
         check("v2.8 복용만 기록했다고 안내", "새로 담지 않고" in ztext("#toastText")
               and "복용만 기록했어요" in ztext("#toastText"), ztext("#toastText"))
         zpage.click("#toastAction")
         zpage.clock.run_for(300)
-        check("v2.8 기록 취소로 되돌림", len(store(zpage)["logs"].get("t2", [])) == 2,
-              [(r["at"], r["dose"]) for r in store(zpage)["logs"].get("t2", [])])
+        check("v2.8 기록 취소로 되돌림", len(store(zpage)["logs"].get("t1", [])) == 4,
+              [(r["at"], r["dose"]) for r in store(zpage)["logs"].get("t1", [])])
 
         # 새 이름의 약은 그대로 담긴다 (그리고 담으면 목록이 펼쳐진다)
         zpage.click("#prnMedChips [data-prn-add]")
@@ -2500,6 +2509,173 @@ def main():
 
         check("콘솔 에러 0건(v2.8)", len(zerrors) == 0, zerrors[:3])
         zctx.close()
+
+        # ── v2.9 같은 이름 약 하나로 · 하루 상세 「기록 추가」 칩 중복 제거 ──
+        # 사용자 사진(IMG_0126): 아내 12월 12일 하루 상세에 「타이레놀 500mg ＋」 칩이 다섯 번 떠 있던 화면
+        # (시계 고정: 2026-12-12 16:39 KST)
+        wctx = browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            locale="ko-KR",
+            timezone_id="Asia/Seoul",
+        )
+        wp = wctx.new_page()
+        wp.set_default_timeout(8000)
+        werrors = []
+        wp.on("console", lambda m: werrors.append("console: " + m.text) if m.type == "error" else None)
+        wp.on("pageerror", lambda e: werrors.append("pageerror: " + str(e)))
+        wp.clock.install(time=datetime.datetime(2026, 12, 12, 16, 39, 0, tzinfo=KST))
+        wp.goto(base)
+        wp.clock.run_for(500)
+
+        def wtext(sel):
+            return text(wp, sel)
+
+        def wtyl(mid, created="2026-12-10"):
+            return {"id": mid, "name": "타이레놀 500mg", "kind": "occasional", "dose": "500mg", "qty": 1,
+                    "unit": "알", "memo": "", "createdAt": created, "maxDayMg": 4000, "minGapH": 4,
+                    "trackDose": True}
+
+        def wrec(rid, d, at, name, dose=""):
+            return {"id": rid, "d": d, "name": name, "at": at, "dose": dose, "qty": 1,
+                    "unit": "알", "memo": "", "cut": 0}
+
+        def wmeds():
+            return (wife_store(wp) or {}).get("meds") or {}
+
+        def wlogs():
+            return (wife_store(wp) or {}).get("logs") or {}
+
+        # 사진 그대로: 「타이레놀 500mg」을 다섯 번 담은 아내 · 소화기약 하나
+        w_seed_wife = {
+            "v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+            "meds": {
+                "t1": wtyl("t1"), "t2": wtyl("t2"), "t3": wtyl("t3"), "t4": wtyl("t4"), "t5": wtyl("t5"),
+                "s1": {"id": "s1", "name": "소화기약", "kind": "occasional", "dose": "", "qty": 1, "unit": "알",
+                       "memo": "", "createdAt": "2026-12-09", "trackDose": False},
+            },
+            "logs": {
+                "t1": [wrec("a3", "2026-12-12", "16:37", "타이레놀 500mg", "500mg")],
+                "t2": [wrec("a2", "2026-12-11", "21:10", "타이레놀 500mg", "500mg")],
+                "s1": [wrec("b1", "2026-12-12", "01:40", "소화기약", ""),
+                       wrec("b2", "2026-12-12", "08:24", "소화기약", "")],
+            },
+            "dailyMedId": None,
+        }
+        seed_doc(wp, {"v": 3, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-01",
+                      "meds": {"hair": dict(HAIR_SEED)}, "logs": {}, "dailyMedId": "hair"}, w_seed_wife, active="wife")
+        wp.reload()
+        wp.clock.run_for(800)
+
+        # ── v2.9-1 · 읽는 순간 중복 약 정의가 하나로 합쳐진다 ──
+        check("v2.9 아내 약 다섯 타이레놀 → 하나로", len(wmeds()) == 2
+              and [m["name"] for m in wmeds().values()].count("타이레놀 500mg") == 1, wmeds())
+        check("v2.9 합친 뒤 이름 중복 없음",
+              len({(m["name"].strip().lower(), m["kind"]) for m in wmeds().values()}) == len(wmeds()), wmeds())
+        check("v2.9 복용 기록 100% 보존",
+              sorted(r["id"] for arr in wlogs().values() for r in arr) == ["a2", "a3", "b1", "b2"],
+              {k: [r["id"] for r in v] for k, v in wlogs().items()})
+        check("v2.9 기록 시각·이름 그대로",
+              any(r["id"] == "a3" and r["at"] == "16:37" and r["name"] == "타이레놀 500mg"
+                  for arr in wlogs().values() for r in arr)
+              and any(r["id"] == "a2" and r["at"] == "21:10" for arr in wlogs().values() for r in arr),
+              {k: [(r["id"], r["at"]) for r in v] for k, v in wlogs().items()})
+        check("v2.9 정리했다고 한 번 알려 줌", "같은 이름 약 4개를 하나로 정리했어요" in wtext("#toastText")
+              and "복용 기록은 그대로" in wtext("#toastText"), wtext("#toastText"))
+        check("v2.9 아내 약 개수 표시도 2종", wtext("#medsToggle") == "아내 약 2종 보기", wtext("#medsToggle"))
+
+        # ── v2.9-2 · 하루 상세 「기록 추가」 칩은 이름마다 하나 ──
+        wp.click("#calGrid .cal-day[data-date='2026-12-12']")
+        wp.clock.run_for(500)
+        wchips = wp.locator("#dayMedChips .chip").all_inner_texts()
+        check("v2.9 하루 상세 제목·대상", "12월 12일" in wtext("#dayTitle") and wtext("#dayWho") == "아내의 약",
+              (wtext("#dayTitle"), wtext("#dayWho")))
+        check("v2.9 기록 추가 칩은 두 개뿐", wchips == ["타이레놀 500mg ＋", "소화기약 ＋"], wchips)
+        check("v2.9 타이레놀 칩 중복 없음", sum(1 for c in wchips if c.startswith("타이레놀 500mg")) == 1, wchips)
+        check("v2.9 이 날 기록 3건 그대로", wp.locator("#dayLogList .log-row").count() == 3
+              and "오전 1:40" in wtext("#dayLogList") and "오후 4:37" in wtext("#dayLogList"),
+              wtext("#dayLogList").replace("\n", " | "))
+        shot(wp, "70_v29_day_chips_deduped_390.png")
+
+        # ── v2.9-3 · 칩을 누르면 합쳐진 그 약에 기록되고 약은 늘지 않는다 ──
+        wp.click("#dayMedChips .chip[data-add-med]")
+        wp.clock.run_for(400)
+        check("v2.9 칩 → 기록 시트 날짜", wp.locator("#logWrap").is_visible()
+              and wp.input_value("#logDate") == "2026-12-12", wp.input_value("#logDate"))
+        wp.click("#logSave")
+        wp.clock.run_for(400)
+        if wp.locator("#confirmWrap").is_visible():
+            wp.click("#confirmOk")
+            wp.clock.run_for(400)
+        check("v2.9 기록은 합쳐진 약에 한 건만", len(wmeds()) == 2
+              and sum(len(a) for a in wlogs().values()) == 5,
+              (len(wmeds()), {k: len(v) for k, v in wlogs().items()}))
+        check("v2.9 기록 뒤에도 칩은 두 개", wp.locator("#dayMedChips .chip").all_inner_texts() == wchips,
+              wp.locator("#dayMedChips .chip").all_inner_texts())
+
+        # ── v2.9-4 · 새로고침해도 다시 합쳐지지 않고(안내도 반복 없음) 칩은 하나 ──
+        wp.reload()
+        wp.clock.run_for(700)
+        check("v2.9 새로고침해도 약 2종", len(wmeds()) == 2, wmeds())
+        check("v2.9 정리 안내 반복 없음", "하나로 정리했어요" not in (wtext("#toast") if wp.locator("#toast").is_visible() else ""),
+              wtext("#toast") if wp.locator("#toast").is_visible() else "(토스트 없음)")
+
+        # ── v2.9-5 · 종류(정기/어쩌다)가 다른 같은 이름 약도 칩은 하나 ──
+        # (데이터는 역할이 달라 그대로 두지만, 하루 상세 칩에서는 같은 약이 두 번 보이지 않아야 한다)
+        w_cross = {
+            "v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+            "meds": {
+                "vit": {"id": "vit", "name": "비타민D", "kind": "daily", "dose": "1000IU", "qty": 1, "unit": "알",
+                        "memo": "", "createdAt": "2026-12-08", "trackDose": False, "stock": None, "cap": 90, "refills": []},
+                "d1": {"id": "d1", "name": "타이레놀 500mg", "kind": "daily", "dose": "500mg", "qty": 1, "unit": "알",
+                       "memo": "", "createdAt": "2026-12-09", "trackDose": True, "stock": None, "cap": 90, "refills": []},
+                "t1": wtyl("t1"),
+                "s1": {"id": "s1", "name": "소화기약", "kind": "occasional", "dose": "", "qty": 1, "unit": "알",
+                       "memo": "", "createdAt": "2026-12-09", "trackDose": False},
+            },
+            "logs": {"t1": [wrec("c1", "2026-12-12", "09:00", "타이레놀 500mg", "500mg")]},
+            "dailyMedId": "vit",
+        }
+        seed_doc(wp, {"v": 3, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-01",
+                      "meds": {"hair": dict(HAIR_SEED)}, "logs": {}, "dailyMedId": "hair"}, w_cross, active="wife")
+        wp.reload()
+        wp.clock.run_for(800)
+        check("v2.9 종류가 다르면 약 정의는 그대로(4종)", len(wmeds()) == 4, list(wmeds().keys()))
+        wp.click("#calGrid .cal-day[data-date='2026-12-12']")
+        wp.clock.run_for(500)
+        cross_chips = wp.locator("#dayMedChips .chip").all_inner_texts()
+        check("v2.9 종류 달라도 칩은 이름마다 하나", sum(1 for c in cross_chips if c.startswith("타이레놀 500mg")) == 1,
+              cross_chips)
+        wp.click("#dayClose")
+        wp.clock.run_for(300)
+
+        # ── v2.9-6 · 백업 복원할 때도 중복 약은 합쳐지고 기록은 남는다 ──
+        w_backup = {"app": "yak-ssook", "v": 3, "data": {
+            "active": "wife",
+            "profiles": {
+                "me": {"v": 3, "stock": 90, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-01",
+                       "meds": {"hair": dict(HAIR_SEED)}, "logs": {}, "dailyMedId": "hair"},
+                "wife": {"v": 3, "stock": None, "cap": 90, "doses": {}, "refills": [], "startedOn": "2026-12-10",
+                         "meds": {"x1": wtyl("x1"), "x2": wtyl("x2"), "x3": wtyl("x3")},
+                         "logs": {"x1": [wrec("d1", "2026-12-12", "07:00", "타이레놀 500mg", "500mg")],
+                                  "x3": [wrec("d3", "2026-12-12", "15:00", "타이레놀 500mg", "500mg")]},
+                         "dailyMedId": None},
+            }}}
+        wp.click("#backupBtn")
+        wp.clock.run_for(350)
+        wp.fill("#importText", json.dumps(w_backup, ensure_ascii=False))
+        wp.click("#textImportBtn")
+        wp.clock.run_for(400)
+        check("v2.9 복원 확인 창", wp.locator("#confirmWrap").is_visible())
+        wp.click("#confirmOk")
+        wp.clock.run_for(600)
+        check("v2.9 복원한 중복 약도 하나로", len(wmeds()) == 1, list(wmeds().keys()))
+        check("v2.9 복원한 기록 2건 그대로", sorted(r["id"] for arr in wlogs().values() for r in arr) == ["d1", "d3"],
+              {k: [r["id"] for r in v] for k, v in wlogs().items()})
+
+        check("콘솔 에러 0건(v2.9)", len(werrors) == 0, werrors[:3])
+        wctx.close()
 
         browser.close()
 

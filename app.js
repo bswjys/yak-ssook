@@ -574,23 +574,115 @@
       && src.profiles && typeof src.profiles === 'object';
     if (hasProfiles) {
       if (!src.profiles.me) throw new Error('not-yak-ssook');
-      return {
+      const doc = {
         active: src.active === 'wife' ? 'wife' : 'me',
         profiles: {
           me: normalizeProfile(src.profiles.me, { hero: true }),
           wife: src.profiles.wife ? normalizeProfile(src.profiles.wife, { hero: false }) : blankProfile(false)
         }
       };
+      /* v2.9 · 백업에 같은 이름 약이 여러 개 있어도 복원하면서 하나로 합진다 */
+      mergeDuplicateMeds(doc.profiles.me);
+      mergeDuplicateMeds(doc.profiles.wife);
+      return doc;
     }
+    const solo = normalizeProfile(src, { hero: true });
+    mergeDuplicateMeds(solo);
     return {
       active: 'me',
-      profiles: { me: normalizeProfile(src, { hero: true }), wife: blankProfile(false) }
+      profiles: { me: solo, wife: blankProfile(false) }
     };
+  }
+
+  /* ── v2.9 · 같은 이름 약 하나로 (이미 쌓인 중복 약 정의 병합) ─────────
+   * v2.8 전에는 '타이레놀 500mg'을 여러 번 담으면 medId가 여러 개 생겨
+   * 하루 상세의 「기록 추가」·「내 약」 목록에 같은 약이 여러 줄로 보였다.
+   * 데이터를 읽는 순간 이름(앞뒤·연속 공백, 대소문자만 정리)과 종류(정기/어쩌다)가
+   * 같은 약을 하나로 합치고, 각 약에 붙어 있던 복용 기록(logs)은 한 건도 잃지 않고
+   * 대표 약의 기록으로 옮긴다(시각·용량·수량·메모·칸 그대로).
+   * 기본 약(탈모약)은 하루 기록을 doses에 따로 두므로 합치지 않는다.
+   * 돌려주는 값 = 합쳐서 없앤 약 개수.
+   */
+  function medMergeKey(med) {
+    return `${normName(med && med.name)}|${med && med.kind === 'daily' ? 'daily' : 'occasional'}`;
+  }
+
+  function mergeDuplicateMeds(profile) {
+    if (!profile || !profile.meds) return 0;
+    const logs = profile.logs && typeof profile.logs === 'object' ? profile.logs : (profile.logs = {});
+    const groups = new Map();
+    Object.keys(profile.meds).forEach((id) => {
+      const med = profile.meds[id];
+      if (!med || id === HAIR) return;
+      const key = medMergeKey(med);
+      const list = groups.get(key) || [];
+      list.push(id);
+      groups.set(key, list);
+    });
+
+    let removed = 0;
+    groups.forEach((ids) => {
+      if (ids.length < 2) return;
+      const count = (id) => (Array.isArray(logs[id]) ? logs[id].length : 0);
+      /* 남길 약: 복용 기록이 가장 많은 약 → 같으면 먼저 담은 약 */
+      const keepId = ids.slice().sort((a, b) => {
+        if (count(b) !== count(a)) return count(b) - count(a);
+        const ca = String((profile.meds[a] || {}).createdAt || '');
+        const cb = String((profile.meds[b] || {}).createdAt || '');
+        if (ca !== cb) return ca < cb ? -1 : 1;
+        return ids.indexOf(a) - ids.indexOf(b);
+      })[0];
+      const keep = profile.meds[keepId];
+      if (!keep) return;
+
+      const mergedLogs = [];
+      ids.forEach((id) => {
+        const arr = Array.isArray(logs[id]) ? logs[id] : [];
+        arr.forEach((r) => mergedLogs.push(Object.assign({}, r)));
+        if (id !== keepId) delete logs[id];
+      });
+
+      ids.forEach((id) => {
+        if (id === keepId) return;
+        const gone = profile.meds[id];
+        if (gone) {
+          /* 빈 칸만 채운다 — 이미 적어 둔 설정은 그대로 둔다 */
+          if (!finite(keep.maxDayMg) && finite(gone.maxDayMg)) keep.maxDayMg = gone.maxDayMg;
+          if (!finite(keep.minGapH) && finite(gone.minGapH)) keep.minGapH = gone.minGapH;
+          if (!keep.trackDose && gone.trackDose) keep.trackDose = true;
+          if (!keep.dose && gone.dose) keep.dose = gone.dose;
+          if (!keep.memo && gone.memo) keep.memo = gone.memo;
+          if (!finite(keep.stock) && finite(gone.stock)) keep.stock = gone.stock;
+          const refills = Array.isArray(gone.refills) ? gone.refills : [];
+          if (refills.length) {
+            const have = Array.isArray(keep.refills) ? keep.refills.slice() : [];
+            const seen = new Set(have.map((r) => `${r.at}|${r.amount}|${r.total == null ? '' : r.total}`));
+            refills.forEach((r) => {
+              const sig = `${r.at}|${r.amount}|${r.total == null ? '' : r.total}`;
+              if (seen.has(sig)) return;
+              seen.add(sig);
+              have.push(Object.assign({}, r));
+            });
+            keep.refills = have.slice(-20);
+          }
+        }
+        if (profile.dailyMedId === id) profile.dailyMedId = keepId;
+        delete profile.meds[id];
+        removed += 1;
+      });
+
+      mergedLogs.sort(cmpRec);
+      if (mergedLogs.length) logs[keepId] = mergedLogs.slice(-3000);
+      else if (logs[keepId]) logs[keepId] = [];
+    });
+    return removed;
   }
 
   let profiles;
   let active;
   let state;
+  /* 이번에 처음 읽으면서 하나로 합친 중복 약 개수 (시작할 때 한 번만 안내) */
+  let mergedMedsOnLoad = 0;
 
   function readRaw(key) {
     try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -602,10 +694,13 @@
     try {
       const parsed = JSON.parse(raw);
       const next = normalizeProfile(parsed, opts);
+      /* v2.9 · 예전에 여러 번 담아 쌓인 같은 이름 약은 읽는 순간 하나로 합친다 */
+      const merged = mergeDuplicateMeds(next);
+      mergedMedsOnLoad += merged;
       /* v1(탈모약만)·v2 데이터는 읽는 순간 지금 모양으로 한 번 저장해 둔다 */
       const inner = parsed && typeof parsed === 'object' && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
       const rawV = inner && typeof inner === 'object' && inner.v ? Number(inner.v) : 1;
-      if (rawV !== 3) {
+      if (rawV !== 3 || merged) {
         try { localStorage.setItem(key, JSON.stringify(next)); } catch (_) { /* 저장 실패해도 화면은 띄운다 */ }
       }
       return next;
@@ -1676,10 +1771,35 @@
       .map((x) => x.id);
   }
 
+  /* v2.9 · 같은 이름·같은 종류의 약은 목록에서도 한 줄만 (데이터가 이미 합쳐져 있지만
+   * 백업·예전 데이터로 다시 생겨도 두 줄로 보이지 않게 한 번 더 막아 둔다)
+   */
+  function medRowIds() {
+    const seen = new Map();
+    const rows = [];
+    medListIds().forEach((id) => {
+      const med = state.meds[id];
+      if (!med) return;
+      const key = medMergeKey(med);
+      if (seen.has(key)) {
+        seen.get(key).ids.push(id);
+        return;
+      }
+      const row = { id, ids: [id] };
+      seen.set(key, row);
+      rows.push(row);
+    });
+    return rows.map((row) => {
+      if (row.ids.length < 2) return row.id;
+      const rep = prnRepMedOf(row.ids) || state.meds[row.ids[0]];
+      return rep ? rep.id : row.id;
+    });
+  }
+
   function renderMeds() {
     const hid = heroId();
-    const ids = medListIds();
-    const total = Object.keys(state.meds).length;
+    const ids = medRowIds();
+    const total = ids.length;
 
     /* v2.8 · 목록은 접어 두고(기본 접힘), 헤더의 버튼으로 펼친다 */
     if (el.medsToggle) {
@@ -2838,16 +2958,35 @@
     }
     el.dayLogList.replaceChildren(lfrag);
 
-    /* 기록 추가 칩 */
+    /* 기록 추가 칩 — 같은 이름 약은 종류가 달라도 칩 하나로 (v2.9)
+     * 칩을 누르면 그 이름의 대표 약(그 날 먹은 기록이 있으면 그 약 → 가장 최근에 쓴 약)에 기록한다.
+     */
     const cfrag = document.createDocumentFragment();
+    const heroKey = hid && state.meds[hid] ? normName(state.meds[hid].name) : null;
+    const addGroups = [];
+    const byName = new Map();
     Object.keys(state.meds).forEach((id) => {
       const med2 = state.meds[id];
-      if (!med2 || id === hid) return;
+      if (!med2) return;
+      const key = normName(med2.name) || id;
+      if (byName.has(key)) {
+        byName.get(key).ids.push(id);
+        return;
+      }
+      const g = { key, ids: [id] };
+      byName.set(key, g);
+      addGroups.push(g);
+    });
+    addGroups.forEach((g) => {
+      /* 원터치 카드 약(매일 먹는 약)은 위 카드에서 기록하니 칩에서는 뺀다 */
+      if (g.key === heroKey) return;
+      const rep = (g.ids.length > 1 ? (prnRepMedOf(g.ids) || state.meds[g.ids[0]]) : state.meds[g.ids[0]]);
+      if (!rep) return;
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
-      b.dataset.addMed = id;
-      b.textContent = `${med2.name} ＋`;
+      b.dataset.addMed = rep.id;
+      b.textContent = `${rep.name} ＋`;
       cfrag.appendChild(b);
     });
     if (!cfrag.childNodes.length) {
@@ -3294,6 +3433,11 @@
   /* ── 시작 ───────────────────────── */
   readPrnPref();
   renderAll();
+
+  /* v2.9 · 예전에 여러 번 담아 중복이던 약을 이번에 처음 하나로 정리했다면 한 번만 알려 준다 */
+  if (mergedMedsOnLoad > 0) {
+    showToast(`같은 이름 약 ${mergedMedsOnLoad}개를 하나로 정리했어요 · 복용 기록은 그대로예요`);
+  }
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
